@@ -8,6 +8,7 @@
 #include "eeprom.h"
 #include "hardware.h"
 #include "interfaz.h"
+#include "freertos/queue.h"
 
 SX1262 lora = new Module(LORA_CS, LORA_DIO1, LORA_RST, LORA_BUSY);
 String Version = "3.3.1.2";
@@ -18,6 +19,7 @@ TaskHandle_t tareaComandosSerial = NULL;
 TaskHandle_t tareaComandosVecinal = NULL;
 TaskHandle_t tareaComandosLoRa = NULL;
 TaskHandle_t tareaRFReceiver = NULL;
+TaskHandle_t tareaLoraTx = NULL;
 
 extern String ultimoComandoRecibido; 
 #define MSG_ID_BUFFER_SIZE 16
@@ -29,6 +31,17 @@ String nodosActivos[MAX_NODOS_ACTIVOS];
 int numNodosActivos = 0;
 String mensaje = "";
 
+// --- Cola y estructura para transmisión LoRa asíncrona ---
+#define LORA_TX_QUEUE_SIZE 8
+typedef struct {
+    String destino;
+    String comando;
+    char red;
+    String valorAleatorio;
+} LoraTxMsg;
+QueueHandle_t loraTxQueue = NULL;
+
+// --- Utilidades ---
 void imprimirSerial(String mensaje, char color) {
   String colorCode;
   switch (color) {
@@ -76,34 +89,54 @@ void guardarMsgID(const String& msgId) {
 
 void setFlag() { receivedFlag = true; }
 
-void enviarComandoEstructurado(const String& destino, char red, const String& comando) {
-    int numAzar = random(10, 99);
-    String msg = destino + "@" + red + "@" + comando + "@" + String(numAzar);
-
-    if (comando.length() > 0 && strcmp(destino.c_str(), configLora.IDLora) != 0) { 
-        String siguienteHop = destino, msgID = generarMsgID();
-        char paquete[256];
-        snprintf(paquete, sizeof(paquete), "ORIG:%s|DEST:%s|MSG:%s|HOP:%s|CANAL:%d|ID:%s",
-            configLora.IDLora, destino.c_str(), msg.c_str(), siguienteHop.c_str(), configLora.Canal, msgID.c_str());
-        imprimirSerial("Enviando comando estructurado a HOP:" + siguienteHop + " por canal " + String(configLora.Canal), 'c');
-        mostrarMensaje("Enviando...", "A HOP: " + siguienteHop, 0);
-        lora.standby();
-        mostrarMensajeEnviado(destino, msg); 
-        int resultado = lora.transmit(paquete);
-        if (resultado == RADIOLIB_ERR_NONE) {
-            imprimirSerial("Comando enviado correctamente.", 'g');
-            Hardware::manejarComandoPorFuente("lora");
-            guardarMsgID(msgID);
-        } else {
-            imprimirSerial("Error al enviar: " + String(resultado), 'r');
-            mostrarError("Error al enviar: " + String(resultado));
-        }
-        lora.startReceive();
-    } else {
-        imprimirSerial("Destino inválido (igual al propio ID) o comando vacío.", 'y');
-        mostrarInfo("Destino invalido o comando vacio.");
+// --- Nueva función: Encola el mensaje para transmisión LoRa ---
+void encolarTransmisionLoRa(const String& destino, char red, const String& comando, const String& valorAleatorio) {
+    LoraTxMsg msg;
+    msg.destino = destino;
+    msg.comando = comando;
+    msg.red = red;
+    msg.valorAleatorio = valorAleatorio;
+    if (xQueueSend(loraTxQueue, &msg, 0) != pdPASS) {
+        imprimirSerial("Cola LoRa llena, no se pudo encolar el mensaje.", 'r');
     }
 }
+
+// --- Nueva tarea dedicada para transmitir por LoRa ---
+void tareaLoraTransmit(void *pvParameters) {
+    LoraTxMsg msg;
+    while (true) {
+        if (xQueueReceive(loraTxQueue, &msg, portMAX_DELAY) == pdPASS) {
+            esp_task_wdt_reset();
+            int numAzar = msg.valorAleatorio.length() > 0 ? msg.valorAleatorio.toInt() : random(10, 99);
+            String paqueteMsg = msg.destino + "@" + msg.red + "@" + msg.comando + "@" + String(numAzar);
+            String siguienteHop = msg.destino, msgID = String(configLora.IDLora) + "-" + String(millis());
+            char paquete[256];
+            snprintf(paquete, sizeof(paquete), "ORIG:%s|DEST:%s|MSG:%s|HOP:%s|CANAL:%d|ID:%s",
+                configLora.IDLora, msg.destino.c_str(), paqueteMsg.c_str(), siguienteHop.c_str(), configLora.Canal, msgID.c_str());
+            imprimirSerial("Enviando comando estructurado a HOP:" + siguienteHop + " por canal " + String(configLora.Canal), 'c');
+            lora.standby();
+            int resultado = lora.transmit(paquete);
+            esp_task_wdt_reset();
+            lora.startReceive();
+            if (resultado == RADIOLIB_ERR_NONE) {
+                imprimirSerial("Comando enviado correctamente.", 'g');
+                Hardware::manejarComandoPorFuente("lora");
+                guardarMsgID(msgID);
+            } else {
+                imprimirSerial("Error al enviar: " + String(resultado), 'r');
+                mostrarError("Error al enviar: " + String(resultado));
+            }
+            vTaskDelay(10 / portTICK_PERIOD_MS);
+        }
+    }
+}
+
+// --- Modifica tu función de envío para usar la cola ---
+void enviarComandoEstructurado(const String& destino, char red, const String& comando) {
+    String valorAleatorio = String(random(10, 99));
+    encolarTransmisionLoRa(destino, red, comando, valorAleatorio);
+}
+
 
 void recibirComandoSerial(void *pvParameters) {
     imprimirSerial("Esperando comandos por Serial...", 'b');
@@ -127,7 +160,6 @@ void recibirComandoSerial(void *pvParameters) {
 
                 if (strcmp(destino.c_str(), configLora.IDLora) == 0 || strcmp(destino.c_str(), "000") == 0) {
                     imprimirSerial("Procesando comando serial localmente (destino: " + destino + ").", 'g');
-                    // Para comandos por Serial, el idOrigen es el propio nodo
                     ManejoComunicacion::procesarComando(comandoSerial, respuesta, String(configLora.IDLora));
                     if (!respuesta.isEmpty()) {
                         imprimirSerial("Respuesta local: " + respuesta, 'g');
@@ -163,6 +195,27 @@ void recibirComandosLoRa(void *pvParameters) {
             if (state == RADIOLIB_ERR_NONE) {
                 imprimirSerial("Paquete LoRa recibido: " + msg, 'c');
                 
+                // --- FILTRO DE DUPLICADOS POR ID ---
+                int idxId = msg.indexOf("ID:");
+                int idxPipeId = msg.indexOf("|", idxId);
+                String msgId = "";
+                if (idxId != -1) {
+                    if (idxPipeId != -1)
+                        msgId = msg.substring(idxId + 3, idxPipeId);
+                    else
+                        msgId = msg.substring(idxId + 3);
+                    msgId.trim();
+                }
+                if (!msgId.isEmpty() && esMsgDuplicado(msgId)) {
+                    imprimirSerial("Mensaje duplicado recibido, ignorando. ID: " + msgId, 'y');
+                    lora.startReceive();
+                    mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), Version);
+                    continue;
+                }
+                if (!msgId.isEmpty()) {
+                    guardarMsgID(msgId);
+                }
+
                 String destinoRecibido = "";
                 int idxDest = msg.indexOf("DEST:");
                 int idxPipeDest = msg.indexOf("|", idxDest);
@@ -184,24 +237,37 @@ void recibirComandosLoRa(void *pvParameters) {
                         else
                             comandoRecibido = msg.substring(idxMsg + 4);
                         comandoRecibido.trim();
+
+                        // --- FILTRO ROBUSTO: Si es una respuesta, NO procesar ---
                         int idx1 = comandoRecibido.indexOf('@');
                         int idx2 = comandoRecibido.indexOf('@', idx1 + 1);
                         int idx3 = comandoRecibido.indexOf('@', idx2 + 1);
-                        
                         if (idx1 > 0 && idx2 > idx1 && idx3 > idx2) {
-                            String origen = ""; 
-                            int idxOrig = msg.indexOf("ORIG:");
-                            int idxPipeOrig = msg.indexOf("|", idxOrig);
-                            if (idxOrig != -1 && idxPipeOrig != -1) {
-                                origen = msg.substring(idxOrig + 5, idxPipeOrig);
+                            String comando = comandoRecibido.substring(idx2 + 1, idx3);
+                            if (comando.indexOf("RESP:") != -1) {
+                                imprimirSerial("Mensaje recibido es una respuesta (detectado RESP:), no se procesa como comando.", 'c');
+                                mostrarMensajeRecibido("RESPUESTA", comandoRecibido);
+                                lora.startReceive();
+                                mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), Version);
+                                continue; // NO PROCESAR
                             }
-                            mostrarMensajeRecibido(origen, comandoRecibido); 
-                            // Aquí sí tenemos el idOrigen real del paquete LoRa
-                            ManejoComunicacion::procesarComando(comandoRecibido, respuesta, origen);
-                            ultimoComandoRecibido = comandoRecibido;
                         } else {
-                            imprimirSerial("Mensaje LoRa recibido no es un comando válido: " + comandoRecibido, 'y');
+                            imprimirSerial("Formato de comando LoRa inválido, ignorando.", 'y');
+                            lora.startReceive();
+                            mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), Version);
+                            continue;
                         }
+
+                        // Si no es respuesta ni duplicado, procesar normalmente
+                        String origen = ""; 
+                        int idxOrig = msg.indexOf("ORIG:");
+                        int idxPipeOrig = msg.indexOf("|", idxOrig);
+                        if (idxOrig != -1 && idxPipeOrig != -1) {
+                            origen = msg.substring(idxOrig + 5, idxPipeOrig);
+                        }
+                        mostrarMensajeRecibido(origen, comandoRecibido); 
+                        ManejoComunicacion::procesarComando(comandoRecibido, respuesta, origen); 
+                        ultimoComandoRecibido = comandoRecibido;
                     } else {
                         imprimirSerial("Paquete LoRa recibido sin campo MSG: " + msg, 'y');
                     }
@@ -220,6 +286,8 @@ void recibirComandosLoRa(void *pvParameters) {
     }
     vTaskDelete(NULL);
 }
+
+// ... recibirComandosVecinal, tareaLecturaRF, setup, loop igual que antes ...
 
 void recibirComandosVecinal(void *pvParameters) {
   imprimirSerial("Esperando comandos por UART (Vecinal)...", 'b');
@@ -241,18 +309,14 @@ void recibirComandosVecinal(void *pvParameters) {
         String comando = comandoVecinal.substring(idx2 + 1, idx3);
 
         if (strcmp(destino.c_str(), configLora.IDLora) == 0 || strcmp(destino.c_str(), "000") == 0) {
-          // Procesar localmente
-          // Para comandos por UART, el idOrigen es el propio nodo
           ManejoComunicacion::procesarComando(comandoVecinal, respuesta, String(configLora.IDLora));
           if (!respuesta.isEmpty()) {
             imprimirSerial("Respuesta: " + respuesta, 'g');
           }
-          // Si es broadcast, también reenviar por LoRa
           if (strcmp(destino.c_str(), "000") == 0) {
             enviarComandoEstructurado(destino, red, comando);
           }
         } else {
-          // No es para este nodo, reenviar por LoRa
           enviarComandoEstructurado(destino, red, comando);
         }
       } else {
@@ -327,6 +391,22 @@ void setup() {
 
     mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), Version);
 
+    // --- Inicializa la cola y la tarea de transmisión LoRa ---
+    loraTxQueue = xQueueCreate(LORA_TX_QUEUE_SIZE, sizeof(LoraTxMsg));
+    if (loraTxQueue == NULL) {
+        imprimirSerial("Error al crear la cola de transmisión LoRa.", 'r');
+        while (true);
+    }
+    xTaskCreatePinnedToCore(
+        tareaLoraTransmit,
+        "LoRa TX",
+        4096,
+        NULL,
+        1,
+        &tareaLoraTx,
+        1
+    );
+
     if (!modoProgramacion && tareaComandosSerial == NULL && configLora.DEBUG) {
       imprimirSerial("Iniciando tarea de recepcion de comandos Seriales...", 'c');
       xTaskCreatePinnedToCore(
@@ -384,7 +464,6 @@ void setup() {
     }
 }
 
-
 void loop() {
     vTaskDelay(100 / portTICK_PERIOD_MS);
     modoprogporbotonfisico();
@@ -395,7 +474,6 @@ void loop() {
         io1TimerStart = 0;
         imprimirSerial("PIN_IO1 apagado automáticamente tras 5 minutos.", 'y');
     }
-    // Timer para IO2
     if (io2TimerActive && (millis() - io2TimerStart >= IO_TIMEOUT_MS)) {
         digitalWrite(PIN_IO2, LOW);
         io2TimerActive = false;

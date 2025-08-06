@@ -27,7 +27,7 @@ static Activacion activaciones[2] = {
       static void escribirVecinal(String envioVecinal);
       static void enviarRespuestaRemota(const String& idOrigen, char red, const String& mensaje, const String& valorAleatorio);
       static void procesarComando(const String &comandoRecibido, String &respuesta, const String &idOrigen);
-      static void envioMsjLoRa(String comandoLoRa);
+      static void envioMsjLoRa(String comandoLoRa, const String& destino);
   };
 
 extern unsigned long io1TimerStart;
