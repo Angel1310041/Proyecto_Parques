@@ -220,7 +220,8 @@ void enviarComandoReflector(int reflectorID, int functionIndex, String &respuest
     String comandoCompleto = destino + "@" + red + "@" + comando + "@" + valorAleatorio;
 
     imprimirSerial("Enviando comando reflector a procesarComando: " + comandoCompleto, 'c');
-    ManejoComunicacion::procesarComando(comandoCompleto, respuesta);
+    // Para comandos locales, el idOrigen es el propio nodo
+    ManejoComunicacion::procesarComando(comandoCompleto, respuesta, String(configLora.IDLora));
 }
 
 void ManejoComunicacion::inicializar() {
@@ -340,23 +341,23 @@ void ManejoComunicacion::envioMsjLoRa(String comandoLoRa) {
     imprimirSerial("Enviando comando " + comandoLoRa + " a lora con el ID " + IDLoraRecibido);
 }
 
-void ManejoComunicacion::enviarRespuestaRemota(const String& idDestino, char red, const String& mensaje, const String& valorAleatorio) {
+void ManejoComunicacion::enviarRespuestaRemota(const String& idOrigen, char red, const String& mensaje, const String& valorAleatorio) {
     if (red == 'L') {
-        // Estructura: ID@L@mensaje@valorAleatorio
-        String respuestaCmd = idDestino + "@L@" + mensaje + "@" + valorAleatorio + "@";
+        // Estructura: ID_ORIGEN@L@mensaje@valorAleatorio
+        String respuestaCmd = idOrigen + "@L@" + mensaje + "@" + valorAleatorio + "@";
         ManejoComunicacion::envioMsjLoRa(respuestaCmd);
-        imprimirSerial("Respuesta enviada por LoRa a " + idDestino + ": " + mensaje, 'g');
+        imprimirSerial("Respuesta enviada por LoRa a " + idOrigen + ": " + mensaje, 'g');
     } else if (red == 'V') {
-        // Estructura: mensaje>valorAleatorio
+        // Estructura: mensaje>valorAleatorio (no se usa ID en UART)
         String respuestaCmd = mensaje + ">" + valorAleatorio;
         ManejoComunicacion::escribirVecinal(respuestaCmd);
-        imprimirSerial("Respuesta enviada por Vecinal a " + idDestino + ": " + mensaje, 'g');
+        imprimirSerial("Respuesta enviada por Vecinal a " + idOrigen + ": " + mensaje, 'g');
     } else {
         imprimirSerial("Red desconocida para enviar respuesta: " + String(red), 'r');
     }
 }
 
-void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &respuesta) {
+void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &respuesta, const String &idOrigen) {
     esp_task_wdt_reset();
 
     if (comandoRecibido.isEmpty()) { 
@@ -373,6 +374,10 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
     int primerSep = comandoRecibido.indexOf('@');
     int segundoSep = comandoRecibido.indexOf('@', primerSep + 1);
     int tercerSep = comandoRecibido.indexOf('@', segundoSep + 1);
+    int cuartoSep = comandoRecibido.indexOf('@', tercerSep + 1);
+
+    // idDestino es el destinatario del comando (a quién va dirigido)
+    String idDestino = comandoRecibido.substring(0, primerSep);
 
     if (primerSep == -1 || segundoSep == -1 || tercerSep == -1 ||
         primerSep == 0 || segundoSep == primerSep + 1 || tercerSep == segundoSep + 1) {
@@ -381,7 +386,7 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
         return;
     }
 
-    String comandoDestinoID = comandoRecibido.substring(0, primerSep); 
+    String comandoDestinoID = idDestino; 
     char red = comandoRecibido.charAt(primerSep + 1);
     String comandoProcesar = comandoRecibido.substring(segundoSep + 1, tercerSep); 
     String valorAleatorio = comandoRecibido.substring(tercerSep + 1); 
@@ -463,117 +468,117 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
                     respuesta = "Pantalla habilitada";
                 }
             }else if(comandoProcesar.startsWith("R") && comandoProcesar.length() == 4) {
-        int reflectorID = comandoProcesar.substring(1, 2).toInt(); // 0=Todos, 1-4
-        int funcion = comandoProcesar.substring(2, 4).toInt();     // 01-24
+                int reflectorID = comandoProcesar.substring(1, 2).toInt(); // 0=Todos, 1-4
+                int funcion = comandoProcesar.substring(2, 4).toInt();     // 01-24
 
-        imprimirSerial("Comando de Reflector recibido. ID: " + String(reflectorID) + ", Funcion: " + String(funcion), 'g');
-        
-        // Validar ID del reflector
-        if (reflectorID < 0 || reflectorID > NUM_REFLECTORS) {
-            respuesta = "ERR: ID de reflector fuera de rango. Usar 0 (todos) o 1-" + String(NUM_REFLECTORS);
-            imprimirSerial(respuesta, 'r');
-            return;
-        }
+                imprimirSerial("Comando de Reflector recibido. ID: " + String(reflectorID) + ", Funcion: " + String(funcion), 'g');
+                
+                // Validar ID del reflector
+                if (reflectorID < 0 || reflectorID > NUM_REFLECTORS) {
+                    respuesta = "ERR: ID de reflector fuera de rango. Usar 0 (todos) o 1-" + String(NUM_REFLECTORS);
+                    imprimirSerial(respuesta, 'r');
+                    return;
+                }
 
-        // Validar índice de función
-        if (funcion < 1 || funcion > NUM_REFLECTOR_FUNCTIONS) {
-            respuesta = "ERR: Indice de funcion de reflector fuera de rango (01-" + String(NUM_REFLECTOR_FUNCTIONS) + ").";
-            imprimirSerial(respuesta, 'r');
-            return;
-        }
+                // Validar índice de función
+                if (funcion < 1 || funcion > NUM_REFLECTOR_FUNCTIONS) {
+                    respuesta = "ERR: Indice de funcion de reflector fuera de rango (01-" + String(NUM_REFLECTOR_FUNCTIONS) + ").";
+                    imprimirSerial(respuesta, 'r');
+                    return;
+                }
 
-        uint64_t irCode = reflector_codes[funcion - 1];
+                uint64_t irCode = reflector_codes[funcion - 1];
 
-        if (reflectorID == 0) { // Todos los reflectores
-            for (int i = 0; i < NUM_REFLECTORS; ++i) {
-                irsenders[i]->sendNEC(irCode, 32);
-                delay(50);
-                imprimirSerial("Enviando codigo IR " + String(irCode, HEX) + " a reflector " + String(i + 1), 'g');
-            }
-            respuesta = "Comando IR " + String(irCode, HEX) + " enviado a TODOS los reflectores.";
-        } else {
-            irsenders[reflectorID - 1]->sendNEC(irCode, 32);
-            respuesta = "Comando IR " + String(irCode, HEX) + " enviado a reflector " + String(reflectorID);
-            imprimirSerial(respuesta, 'g');
-        }
-        return;
-    } else if (comandoProcesar.startsWith("OUT>")) {
-        // Separar los parámetros
-        int primerMayor = comandoProcesar.indexOf('>', 4); // Busca el segundo '>'
-        if (primerMayor == -1) {
-            respuesta = "ERR: Formato OUT invalido. Usa: OUT>{1/2}>{0/1/L}";
-            imprimirSerial(respuesta, 'r');
-            return;
-        }
-        String salidaStr = comandoProcesar.substring(4, primerMayor); // '1' o '2'
-        String accionStr = comandoProcesar.substring(primerMayor + 1); // '0', '1' o 'L'
+                if (reflectorID == 0) { // Todos los reflectores
+                    for (int i = 0; i < NUM_REFLECTORS; ++i) {
+                        irsenders[i]->sendNEC(irCode, 32);
+                        delay(50);
+                        imprimirSerial("Enviando codigo IR " + String(irCode, HEX) + " a reflector " + String(i + 1), 'g');
+                    }
+                    respuesta = "Comando IR " + String(irCode, HEX) + " enviado a TODOS los reflectores.";
+                } else {
+                    irsenders[reflectorID - 1]->sendNEC(irCode, 32);
+                    respuesta = "Comando IR " + String(irCode, HEX) + " enviado a reflector " + String(reflectorID);
+                    imprimirSerial(respuesta, 'g');
+                }
+                return;
+            } else if (comandoProcesar.startsWith("OUT>")) {
+                // Separar los parámetros
+                int primerMayor = comandoProcesar.indexOf('>', 4); // Busca el segundo '>'
+                if (primerMayor == -1) {
+                    respuesta = "ERR: Formato OUT invalido. Usa: OUT>{1/2}>{0/1/L}";
+                    imprimirSerial(respuesta, 'r');
+                    return;
+                }
+                String salidaStr = comandoProcesar.substring(4, primerMayor); // '1' o '2'
+                String accionStr = comandoProcesar.substring(primerMayor + 1); // '0', '1' o 'L'
 
-        int pin = -1;
-        bool isIO1 = false, isIO2 = false;
+                int pin = -1;
+                bool isIO1 = false, isIO2 = false;
 
-        if (salidaStr == "1") { pin = PIN_IO1; isIO1 = true; }
-        else if (salidaStr == "2") { pin = PIN_IO2; isIO2 = true; }
-        else {
-            respuesta = "ERR: Salida no reconocida: " + salidaStr + ". Usa 1 o 2.";
-            imprimirSerial(respuesta, 'r');
-            return;
-        }
+                if (salidaStr == "1") { pin = PIN_IO1; isIO1 = true; }
+                else if (salidaStr == "2") { pin = PIN_IO2; isIO2 = true; }
+                else {
+                    respuesta = "ERR: Salida no reconocida: " + salidaStr + ". Usa 1 o 2.";
+                    imprimirSerial(respuesta, 'r');
+                    return;
+                }
 
-        if (accionStr == "1") {
-            pinMode(pin, OUTPUT);
-            digitalWrite(pin, HIGH);
-            respuesta = "Pin IO" + salidaStr + " habilitado (HIGH)";
-            imprimirSerial(respuesta, 'g');
-            // Inicia timer correspondiente
-            if (isIO1) {
-                io1TimerStart = millis();
-                io1TimerActive = true;
-            } else if (isIO2) {
-                io2TimerStart = millis();
-                io2TimerActive = true;
-            }
-            return;
-        } else if (accionStr == "0") {
-            pinMode(pin, OUTPUT);
-            digitalWrite(pin, LOW);
-            respuesta = "Pin IO" + salidaStr + " deshabilitado (LOW)";
-            imprimirSerial(respuesta, 'y');
-            // Detiene y reinicia timer correspondiente
-            if (isIO1) {
-                io1TimerActive = false;
-                io1TimerStart = 0;
-            } else if (isIO2) {
-                io2TimerActive = false;
-                io2TimerStart = 0;
-            }
-            return;
-        } else if (accionStr == "L") {
-            pinMode(pin, INPUT);
-            int estado = digitalRead(pin);
-            respuesta = "Pin IO" + salidaStr + " estado: " + String(estado ? "HABILITADO (HIGH)" : "DESHABILITADO (LOW)");
-            imprimirSerial(respuesta, 'c');
-            return;
-        } else {
-            respuesta = "ERR: Acción no reconocida: " + accionStr + ". Usa 0, 1 o L.";
-            imprimirSerial(respuesta, 'r');
-            return;
-        }
-    }else if(comandoProcesar == "INFO") {
-        // Armar respuesta de estado
-        String estado = "ID:" + String(configLora.IDLora) +
-                        ",CANAL:" + String(configLora.Canal) + 
-                        //",WIFI:" + String(configLora.WiFi ? "ON" : "OFF") + //cambiar por la pantalla
-                        ",UART:" + String(configLora.UART ? "ON" : "OFF") +
-                        ",I2C:" + String(configLora.I2C ? "ON" : "OFF") +
-                        ",DEBUG:" + String(configLora.DEBUG ? "ON" : "OFF")+
-                        ",PANTALLA:" + String(configLora.Pantalla ? "ON" : "OFF") +
-                        ",VERSION:" + Version;
+                if (accionStr == "1") {
+                    pinMode(pin, OUTPUT);
+                    digitalWrite(pin, HIGH);
+                    respuesta = "Pin IO" + salidaStr + " habilitado (HIGH)";
+                    imprimirSerial(respuesta, 'g');
+                    // Inicia timer correspondiente
+                    if (isIO1) {
+                        io1TimerStart = millis();
+                        io1TimerActive = true;
+                    } else if (isIO2) {
+                        io2TimerStart = millis();
+                        io2TimerActive = true;
+                    }
+                    return;
+                } else if (accionStr == "0") {
+                    pinMode(pin, OUTPUT);
+                    digitalWrite(pin, LOW);
+                    respuesta = "Pin IO" + salidaStr + " deshabilitado (LOW)";
+                    imprimirSerial(respuesta, 'y');
+                    // Detiene y reinicia timer correspondiente
+                    if (isIO1) {
+                        io1TimerActive = false;
+                        io1TimerStart = 0;
+                    } else if (isIO2) {
+                        io2TimerActive = false;
+                        io2TimerStart = 0;
+                    }
+                    return;
+                } else if (accionStr == "L") {
+                    pinMode(pin, INPUT);
+                    int estado = digitalRead(pin);
+                    respuesta = "Pin IO" + salidaStr + " estado: " + String(estado ? "HABILITADO (HIGH)" : "DESHABILITADO (LOW)");
+                    imprimirSerial(respuesta, 'c');
+                    return;
+                } else {
+                    respuesta = "ERR: Acción no reconocida: " + accionStr + ". Usa 0, 1 o L.";
+                    imprimirSerial(respuesta, 'r');
+                    return;
+                }
+            }else if(comandoProcesar == "INFO") {
+                // Armar respuesta de estado
+                String estado = "ID:" + String(configLora.IDLora) +
+                                ",CANAL:" + String(configLora.Canal) + 
+                                //",WIFI:" + String(configLora.WiFi ? "ON" : "OFF") + //cambiar por la pantalla
+                                ",UART:" + String(configLora.UART ? "ON" : "OFF") +
+                                ",I2C:" + String(configLora.I2C ? "ON" : "OFF") +
+                                ",DEBUG:" + String(configLora.DEBUG ? "ON" : "OFF")+
+                                ",PANTALLA:" + String(configLora.Pantalla ? "ON" : "OFF") +
+                                ",VERSION:" + Version;
 
-        imprimirSerial("Enviando estado de la tarjeta: " + estado, 'c');
-        ManejoComunicacion::enviarRespuestaRemota(comandoDestinoID, red, estado, valorAleatorio);
-        respuesta = "Estado enviado a " + comandoDestinoID + ": " + estado;
-        return;
-    } else if (comandoProcesar.startsWith("I2C")) {
+                imprimirSerial("Enviando estado de la tarjeta: " + estado, 'c');
+                ManejoComunicacion::enviarRespuestaRemota(idOrigen, red, estado, valorAleatorio);
+                respuesta = "Estado enviado a " + idOrigen + ": " + estado;
+                return;
+            } else if (comandoProcesar.startsWith("I2C")) {
                 accion = comandoProcesar.substring(4, 5);
                 if (accion == "L") {
                     respuesta = "I2C " + String(configLora.I2C ? "activada" : "desactivada");

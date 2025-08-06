@@ -10,7 +10,7 @@
 #include "interfaz.h"
 
 SX1262 lora = new Module(LORA_CS, LORA_DIO1, LORA_RST, LORA_BUSY);
-String Version = "3.3.1.1";
+String Version = "3.3.1.2";
 volatile bool receivedFlag = false;
 bool modoProgramacion = false;
 
@@ -127,7 +127,8 @@ void recibirComandoSerial(void *pvParameters) {
 
                 if (strcmp(destino.c_str(), configLora.IDLora) == 0 || strcmp(destino.c_str(), "000") == 0) {
                     imprimirSerial("Procesando comando serial localmente (destino: " + destino + ").", 'g');
-                    ManejoComunicacion::procesarComando(comandoSerial, respuesta);
+                    // Para comandos por Serial, el idOrigen es el propio nodo
+                    ManejoComunicacion::procesarComando(comandoSerial, respuesta, String(configLora.IDLora));
                     if (!respuesta.isEmpty()) {
                         imprimirSerial("Respuesta local: " + respuesta, 'g');
                     }
@@ -195,7 +196,8 @@ void recibirComandosLoRa(void *pvParameters) {
                                 origen = msg.substring(idxOrig + 5, idxPipeOrig);
                             }
                             mostrarMensajeRecibido(origen, comandoRecibido); 
-                            ManejoComunicacion::procesarComando(comandoRecibido, respuesta); 
+                            // Aquí sí tenemos el idOrigen real del paquete LoRa
+                            ManejoComunicacion::procesarComando(comandoRecibido, respuesta, origen);
                             ultimoComandoRecibido = comandoRecibido;
                         } else {
                             imprimirSerial("Mensaje LoRa recibido no es un comando válido: " + comandoRecibido, 'y');
@@ -240,7 +242,8 @@ void recibirComandosVecinal(void *pvParameters) {
 
         if (strcmp(destino.c_str(), configLora.IDLora) == 0 || strcmp(destino.c_str(), "000") == 0) {
           // Procesar localmente
-          ManejoComunicacion::procesarComando(comandoVecinal, respuesta);
+          // Para comandos por UART, el idOrigen es el propio nodo
+          ManejoComunicacion::procesarComando(comandoVecinal, respuesta, String(configLora.IDLora));
           if (!respuesta.isEmpty()) {
             imprimirSerial("Respuesta: " + respuesta, 'g');
           }
