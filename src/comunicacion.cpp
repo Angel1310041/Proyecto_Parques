@@ -356,6 +356,7 @@ void ManejoComunicacion::enviarRespuestaRemota(const String& idOrigen, char red,
         String respuestaCmd = idOrigen + "@L@RESP:" + mensaje + "@" + valorAleatorio + "@";
         ManejoComunicacion::envioMsjLoRa(respuestaCmd, idOrigen);
         imprimirSerial("Respuesta enviada por LoRa a " + idOrigen + ": " + mensaje, 'g');
+        vTaskDelay(10 / portTICK_PERIOD_MS); // <-- Cede el control al RTOS para evitar WDT
     } else if (red == 'V') {
         String respuestaCmd = mensaje + ">" + valorAleatorio;
         ManejoComunicacion::escribirVecinal(respuestaCmd);
@@ -364,6 +365,7 @@ void ManejoComunicacion::enviarRespuestaRemota(const String& idOrigen, char red,
         imprimirSerial("Red desconocida para enviar respuesta: " + String(red), 'r');
     }
 }
+
 void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &respuesta, const String &idOrigen) {
     esp_task_wdt_reset();
 

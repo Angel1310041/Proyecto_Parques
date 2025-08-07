@@ -29,7 +29,7 @@ static Activacion activaciones[2] = {
       static void procesarComando(const String &comandoRecibido, String &respuesta, const String &idOrigen);
       static void envioMsjLoRa(String comandoLoRa, const String& destino);
   };
-
+void enviarComandoEstructurado(const String& destino, char red, const String& comando);
 extern unsigned long io1TimerStart;
 extern unsigned long io2TimerStart;
 extern bool io1TimerActive;

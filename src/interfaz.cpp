@@ -7,6 +7,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <FS.h>
+#include <Update.h>
 #include <SPIFFS.h>
 #include <WiFiType.h>
 #include <Preferences.h>
@@ -37,29 +38,29 @@ void endpointsMProg(void *pvParameters) {
 }
 
 // Modifica el modo de programacion por boton fisico
-  void modoprogporbotonfisico() {
-  static unsigned long tiempoInicio = 0;
-  static bool botonAnterior = false;
+    void modoprogporbotonfisico() {
+    static unsigned long tiempoInicio = 0;
+    static bool botonAnterior = false;
 
-  bool botonPresionado = digitalRead(BOTON_MODO_PROG) == LOW;
+    bool botonPresionado = digitalRead(BOTON_MODO_PROG) == LOW;
 
-  if (!modoProgramacion) {
-  if (botonPresionado) {
-  if (!botonAnterior) {
-  tiempoInicio = millis();
-  } else {
-  if (millis() - tiempoInicio >= 3000) {
-  Interfaz::entrarModoProgramacion();
-  }
-  }
-  } else if (botonAnterior) {
-  tiempoInicio = 0;
-  }
-  }
-  botonAnterior = botonPresionado;
-  }
+    if (!modoProgramacion) {
+    if (botonPresionado) {
+    if (!botonAnterior) {
+    tiempoInicio = millis();
+    } else {
+    if (millis() - tiempoInicio >= 3000) {
+    Interfaz::entrarModoProgramacion();
+    }
+    }
+    } else if (botonAnterior) {
+    tiempoInicio = 0;
+    }
+    }
+    botonAnterior = botonPresionado;
+    }
 
-  void Interfaz::salirModoProgramacion() {
+    void Interfaz::salirModoProgramacion() {
     modoProgramacion = false;
     digitalWrite(LED_STATUS, LOW);  // Apagar el LED 35
     server.stop();                  // Detener el servidor web
@@ -67,29 +68,29 @@ void endpointsMProg(void *pvParameters) {
     imprimirSerial("---# Modo Programacion Desactivado #---", 'g');
     delay(1000);                    // Pequeña pausa antes de reiniciar
     ESP.restart();                  // Reiniciar la tarjeta
-}
-  // preferencias (o configuraciones guardadas en memoria no volátil) para redes WiFi, pero solo la primera vez que se ejecuta
-  void inicializarWiFiPrefs() {
-  Preferences prefs;
-  prefs.begin("WIFI_NETS", false); // Nombre fijo del namespace
+    }
+    // preferencias (o configuraciones guardadas en memoria no volátil) para redes WiFi, pero solo la primera vez que se ejecuta
+    void inicializarWiFiPrefs() {
+    Preferences prefs;
+    prefs.begin("WIFI_NETS", false); // Nombre fijo del namespace
 
-  bool initialized = prefs.getBool("initialized", false);
-  if (!initialized) {
+    bool initialized = prefs.getBool("initialized", false);
+    if (!initialized) {
     // Limpiar todas las redes posibles (3)
     for (int i = 0; i < 3; i++) {
-      String keySSID = "ssid_" + String(i);
-      String keyPASS = "pass_" + String(i);
+    String keySSID = "ssid_" + String(i);
+    String keyPASS = "pass_" + String(i);
 
-      // Solo borrar si existe la clave
-      if (prefs.isKey(keySSID.c_str())) {
-        prefs.remove(keySSID.c_str());
-      }
-      if (prefs.isKey(keyPASS.c_str())) {
-        prefs.remove(keyPASS.c_str());
-      }
+    // Solo borrar si existe la clave
+    if (prefs.isKey(keySSID.c_str())) {
+    prefs.remove(keySSID.c_str());
+    }
+    if (prefs.isKey(keyPASS.c_str())) {
+    prefs.remove(keyPASS.c_str());
+    }
 
-      // También limpiamos la estructura en RAM
-      memset(&redes[i], 0, sizeof(Network));
+    // También limpiamos la estructura en RAM
+    memset(&redes[i], 0, sizeof(Network));
     }
 
     prefs.putBool("initialized", true);
@@ -97,34 +98,121 @@ void endpointsMProg(void *pvParameters) {
 
     // Aseguramos coherencia RAM-EEPROM
     ManejoEEPROM::guardarRedesEEPROM();
-  }
+    }
 
-  prefs.end();
-}
+    prefs.end();
+    }
 
-  
-  //implementacion de dos cosas al mismo tiempo página HTML servida desde el ESP32
-  //Una API RESTful (de intercambio de datos)
-  void servidorModoProgramacion() {
-  if (!SPIFFS.begin(true)) {
-  imprimirSerial("Error al montar SPIFFS", 'r');
-  return;
-  }
 
-  WiFi.softAP("Interfazlor", "12345678");
-  IPAddress myIP = WiFi.softAPIP();
-  imprimirSerial(String("Servidor web iniciado en: http://") + myIP.toString(), 'y');
+    //implementacion de dos cosas al mismo tiempo página HTML servida desde el ESP32
+    //Una API RESTful (de intercambio de datos)
+    void servidorModoProgramacion() {
+    if (!SPIFFS.begin(true)) {
+    imprimirSerial("Error al montar SPIFFS", 'r');
+    return;
+    }
 
-  // Configurar endpoints
-  server.on("/", HTTP_GET, []() {
-  if (SPIFFS.exists("/interfaz.html.gz")) {
-  File file = SPIFFS.open("/interfaz.html.gz", FILE_READ);
-  server.streamFile(file, "text/html");
-  file.close();
-  } else {
-  server.send(404, "text/plain", "Archivo no encontrado");
-  }
-  });
+    WiFi.softAP("Interfazlor", "12345678");
+    IPAddress myIP = WiFi.softAPIP();
+    imprimirSerial(String("Servidor web iniciado en: http://") + myIP.toString(), 'y');
+
+    // Configurar endpoints
+    server.on("/", HTTP_GET, []() {
+    if (SPIFFS.exists("/interfaz.html.gz")) {
+    File file = SPIFFS.open("/interfaz.html.gz", FILE_READ);
+    server.streamFile(file, "text/html");
+    file.close();
+    } else {
+    server.send(404, "text/plain", "Archivo no encontrado");
+    }
+    });
+
+    server.on("/Interfaz", HTTP_GET, []() {
+    if (SPIFFS.exists("/interfaz.html.gz")) {
+    File file = SPIFFS.open("/interfaz.html.gz", FILE_READ);
+    server.streamFile(file, "text/html");
+    file.close();
+    } else {
+    server.send(404, "text/plain", "Archivo no encontrado: interfaz.html.gz");
+    }
+    });
+
+
+    server.on("/TEST", HTTP_GET, []() {
+        if (SPIFFS.exists("/serial.html.gz")) {
+            File file = SPIFFS.open("/serial.html.gz", FILE_READ);
+            server.streamFile(file, "text/html");
+            file.close();
+        } else {
+            server.send(404, "text/plain", "Archivo no encontrado: serial.html.gz");
+        }
+    });
+
+    server.on("/api/serial", HTTP_POST, []() {
+    if (!server.hasArg("plain")) {
+        server.send(400, "text/plain", "Bad Request");
+        return;
+    }
+
+    String body = server.arg("plain");
+    DynamicJsonDocument doc(256);
+    DeserializationError error = deserializeJson(doc, body);
+
+    if (error) {
+        server.send(400, "application/json", "{\"success\":false,\"message\":\"JSON inválido\"}");
+        return;
+    }
+
+    String comando = doc["comando"] | "";
+    if (comando.length() == 0) {
+        server.send(400, "application/json", "{\"success\":false,\"message\":\"El campo 'comando' es obligatorio\"}");
+        return;
+    }
+
+    // Extraer partes del comando
+    int idx1 = comando.indexOf('@');
+    int idx2 = comando.indexOf('@', idx1 + 1);
+    int idx3 = comando.indexOf('@', idx2 + 1);
+
+    if (idx1 <= 0 || idx2 <= idx1 || idx3 <= idx2) {
+        server.send(400, "application/json", "{\"success\":false,\"message\":\"Formato de comando inválido. Usa: ID@R@CMD@##\"}");
+        return;
+    }
+
+    String destino = comando.substring(0, idx1);
+    char red = comando.charAt(idx1 + 1);
+    String cmd = comando.substring(idx2 + 1, idx3);
+
+    String respuesta;
+
+    // Si el destino es este nodo, procesar localmente
+    if (strcmp(destino.c_str(), configLora.IDLora) == 0) {
+        ManejoComunicacion::procesarComando(comando, respuesta, "WEB");
+    } else {
+        // Si el destino es otro nodo o broadcast, enviar por LoRa
+        enviarComandoEstructurado(destino, red, cmd);
+        respuesta = "Comando enviado por LoRa a " + destino;
+    }
+
+    DynamicJsonDocument response(256);
+    response["success"] = true;
+    response["respuesta"] = respuesta;
+
+    String jsonResponse;
+    serializeJson(response, jsonResponse);
+    server.send(200, "application/json", jsonResponse);
+});
+    
+    // --- NUEVO ENDPOINT PARA OTA ---
+    server.on("/OTA", HTTP_GET, []() {
+    if (SPIFFS.exists("/ota.html.gz")) {
+    File file = SPIFFS.open("/ota.html.gz", FILE_READ);
+    server.streamFile(file, "text/html");
+    file.close();
+    } else {
+    server.send(404, "text/plain", "Archivo no encontrado: ota.html.gz");
+    }
+    });
 
    // Nuevo endpoint para manejar favoritos
   server.on("/api/wifi/favorite", HTTP_POST, []() {
@@ -150,6 +238,37 @@ void endpointsMProg(void *pvParameters) {
         server.send(404, "text/plain", "Red no encontrada");
     }
 });
+
+server.on("/actualizar", HTTP_POST, []() {
+    if (Update.hasError()) {
+        server.send(500, "application/json", "{\"error\":\"Fallo en la actualización\"}");
+    } else {
+        server.send(200, "application/json", "{\"success\":true, \"message\":\"Actualización exitosa. Reiniciando...\"}");
+        delay(1000);
+        ESP.restart();
+    }
+}, []() {
+    HTTPUpload& upload = server.upload();
+    if (upload.status == UPLOAD_FILE_START) {
+        Serial.printf("Iniciando actualización: %s\n", upload.filename.c_str());
+        if (!Update.begin(UPDATE_SIZE_UNKNOWN)) {
+            Update.printError(Serial);
+        }
+    } else if (upload.status == UPLOAD_FILE_WRITE) {
+        if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+            Update.printError(Serial);
+        }
+    } else if (upload.status == UPLOAD_FILE_END) {
+        if (Update.end(true)) {
+            Serial.printf("Actualización completada: %u bytes\n", upload.totalSize);
+        } else {
+            Update.printError(Serial);
+        }
+    }
+});
+
+
+
 
   // Configuración GET
   server.on("/api/config", HTTP_GET, []() {

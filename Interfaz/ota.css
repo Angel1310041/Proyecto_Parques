@@ -1,0 +1,242 @@
+:root {
+  --primary-color: #23375A;
+  --primary-hover: #1A2B4A;
+  --secondary-color: #4A90E2;
+  --accent-color: #5D9CEC;
+  --background-color: #F5F7FA;
+  --card-background: #FFFFFF;
+  --text-color: #2D3748;
+  --text-light: #4A5568;
+  --border-radius: 12px;
+  --box-shadow: 0 4px 12px rgba(35, 55, 90, 0.1);
+  --transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  --gradient-primary: linear-gradient(135deg, #23375A 0%, #4A90E2 100%);
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--background-color);
+  color: var(--text-color);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  margin: 0;
+  line-height: 1.6;
+}
+
+header {
+  background: var(--primary-color);
+  color: white;
+  padding: 1.2rem 0;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(35, 55, 90, 0.2);
+  position: fixed;
+  width: 100%;
+  top: 0;
+  z-index: 100;
+}
+
+header h1 {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+}
+
+#main-container {
+  width: 100%;
+  padding-top: 90px;
+  display: flex;
+  justify-content: center;
+}
+
+#OTA-container {
+  background: var(--card-background);
+  padding: 2.5rem;
+  border-radius: var(--border-radius);
+  box-shadow: var(--box-shadow);
+  text-align: center;
+  width: 90%;
+  max-width: 450px;
+  margin: 20px 0;
+  animation: fadeIn 0.5s ease-out forwards;
+  border: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+#OTA-container h1 {
+  color: var(--primary-color);
+  margin-bottom: 1.5rem;
+  font-size: 2rem;
+  letter-spacing: -0.5px;
+  font-weight: 700;
+}
+
+img {
+  width: 100px;
+  height: auto;
+  margin-bottom: 2rem;
+  animation: pulse 2s infinite alternate;
+  filter: drop-shadow(0 4px 8px rgba(35, 55, 90, 0.2));
+}
+
+@keyframes pulse {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.08);
+  }
+}
+
+#otaForm {
+  display: flex;
+  flex-direction: column;
+  gap: 1.8rem;
+}
+
+#otaForm input[type="file"] {
+  padding: 14px;
+  border: 2px dashed var(--secondary-color);
+  border-radius: var(--border-radius);
+  transition: var(--transition);
+  width: 100%;
+  background-color: rgba(74, 144, 226, 0.1);
+  color: var(--text-light);
+}
+
+#otaForm input[type="file"]:hover {
+  border-color: var(--primary-color);
+  background-color: rgba(35, 55, 90, 0.05);
+}
+
+#otaForm input[type="file"]:focus {
+  outline: none;
+  border-color: var(--primary-color);
+  box-shadow: 0 0 0 3px rgba(35, 55, 90, 0.2);
+}
+
+#otaForm input[type="submit"] {
+  padding: 14px 20px;
+  background: var(--primary-color);
+  color: white;
+  border: none;
+  border-radius: var(--border-radius);
+  cursor: pointer;
+  transition: var(--transition);
+  font-weight: 600;
+  width: 200px; /* Ancho fijo */
+  margin: 0 auto; /* Esto centrará el botón */
+  display: block; /* Necesario para que margin:auto funcione */
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  font-size: 0.9rem;
+  box-shadow: 0 4px 12px rgba(35, 55, 90, 0.2);
+}
+
+#otaForm input[type="submit"]:hover {
+  background: var(--primary-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(35, 55, 90, 0.3);
+}
+
+#otaForm input[type="submit"]:active {
+  transform: translateY(0);
+}
+
+#progress {
+  margin: 25px 0;
+  display: none;
+  width: 100%;
+  background: rgba(74, 144, 226, 0.2);
+  border-radius: 20px;
+  height: 10px;
+  overflow: hidden;
+}
+
+#bar {
+  height: 100%;
+  background: var(--gradient-primary);
+  transition: width 0.4s ease;
+}
+
+#status {
+  margin-top: 20px;
+  color: var(--primary-color);
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+
+/* Estilos para el botón de selección de archivos */
+#otaForm input::file-selector-button,
+#otaForm input::-webkit-file-upload-button {
+  padding: 10px 16px;
+  background: white;
+  border: 1px solid var(--secondary-color);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: var(--transition);
+  color: var(--primary-color);
+  font-weight: 500;
+  margin-right: 12px;
+}
+
+#otaForm input::file-selector-button:hover,
+#otaForm input::-webkit-file-upload-button:hover {
+  background: rgba(35, 55, 90, 0.1);
+  border-color: var(--primary-color);
+  color: var(--primary-hover);
+}
+
+/* Efectos adicionales */
+#OTA-container {
+  position: relative;
+  overflow: hidden;
+}
+
+#OTA-container::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--gradient-primary);
+}
+
+/* Responsive design */
+@media (max-width: 480px) {
+  #OTA-container {
+    padding: 1.8rem;
+  }
+  
+  header h1,
+  #OTA-container h1 {
+    font-size: 1.6rem;
+  }
+  
+  img {
+    width: 85px;
+    margin-bottom: 1.8rem;
+  }
+  
+  #otaForm input[type="file"],
+  #otaForm input[type="submit"] {
+    padding: 12px 16px;
+  }
+  
+  #otaForm {
+    gap: 1.4rem;
+  }
+}

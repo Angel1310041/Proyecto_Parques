@@ -11,7 +11,7 @@
 #include "freertos/queue.h"
 
 SX1262 lora = new Module(LORA_CS, LORA_DIO1, LORA_RST, LORA_BUSY);
-String Version = "3.3.1.2";
+String Version = "3.4.1.1";
 volatile bool receivedFlag = false;
 bool modoProgramacion = false;
 
@@ -287,8 +287,6 @@ void recibirComandosLoRa(void *pvParameters) {
     vTaskDelete(NULL);
 }
 
-// ... recibirComandosVecinal, tareaLecturaRF, setup, loop igual que antes ...
-
 void recibirComandosVecinal(void *pvParameters) {
   imprimirSerial("Esperando comandos por UART (Vecinal)...", 'b');
   tareaComandosVecinal = xTaskGetCurrentTaskHandle();
@@ -374,7 +372,7 @@ void setup() {
     if (lora.begin(canales[configLora.Canal]) != RADIOLIB_ERR_NONE) {
         imprimirSerial("LoRa init failed!", 'r'); mostrarError("LoRa init failed!"); while (true);
     }
-    lora.setOutputPower(22);      // Potencia máxima para SX1262 (en dBm)
+    lora.setOutputPower(17);      // Potencia máxima para SX1262 (en dBm)
     lora.setSpreadingFactor(12);  // SF12 = máximo alcance
     lora.setBandwidth(125.0);     // 125 kHz
     lora.setCodingRate(7);
