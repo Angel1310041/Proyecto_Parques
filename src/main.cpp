@@ -11,7 +11,7 @@
 #include "freertos/queue.h"
 
 SX1262 lora = new Module(LORA_CS, LORA_DIO1, LORA_RST, LORA_BUSY);
-String Version = "3.4.1.1";
+String Version = "3.4.1.2";
 volatile bool receivedFlag = false;
 bool modoProgramacion = false;
 
@@ -31,7 +31,6 @@ String nodosActivos[MAX_NODOS_ACTIVOS];
 int numNodosActivos = 0;
 String mensaje = "";
 
-// --- Cola y estructura para transmisión LoRa asíncrona ---
 #define LORA_TX_QUEUE_SIZE 8
 typedef struct {
     String destino;
@@ -41,7 +40,6 @@ typedef struct {
 } LoraTxMsg;
 QueueHandle_t loraTxQueue = NULL;
 
-// --- Utilidades ---
 void imprimirSerial(String mensaje, char color) {
   String colorCode;
   switch (color) {
@@ -89,7 +87,6 @@ void guardarMsgID(const String& msgId) {
 
 void setFlag() { receivedFlag = true; }
 
-// --- Nueva función: Encola el mensaje para transmisión LoRa ---
 void encolarTransmisionLoRa(const String& destino, char red, const String& comando, const String& valorAleatorio) {
     LoraTxMsg msg;
     msg.destino = destino;
@@ -101,7 +98,6 @@ void encolarTransmisionLoRa(const String& destino, char red, const String& coman
     }
 }
 
-// --- Nueva tarea dedicada para transmitir por LoRa ---
 void tareaLoraTransmit(void *pvParameters) {
     LoraTxMsg msg;
     while (true) {
@@ -131,7 +127,6 @@ void tareaLoraTransmit(void *pvParameters) {
     }
 }
 
-// --- Modifica tu función de envío para usar la cola ---
 void enviarComandoEstructurado(const String& destino, char red, const String& comando) {
     String valorAleatorio = String(random(10, 99));
     encolarTransmisionLoRa(destino, red, comando, valorAleatorio);
@@ -172,7 +167,9 @@ void recibirComandoSerial(void *pvParameters) {
                 }
             } else {
                 imprimirSerial("Formato inválido. Usa: ID@R@CMD@##", 'r');
-                mostrarInfo("Formato invalido. Usa: ID@R@CMD@##");
+                //mostrarInfo("Formato invalido. Usa: ID@R@CMD@##");
+                mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), Version);
+
             }
             ultimoComandoRecibido = comandoSerial;
         }
@@ -319,7 +316,8 @@ void recibirComandosVecinal(void *pvParameters) {
         }
       } else {
         imprimirSerial("Formato inválido. Usa: ID@R@CMD@##", 'r');
-        mostrarInfo("Formato invalido. Usa: ID@R@CMD@##");
+        //mostrarInfo("Formato invalido. Usa: ID@R@CMD@##");
+        mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), Version);
       }
       ultimoComandoRecibido = comandoVecinal;
     }
@@ -357,7 +355,7 @@ void setup() {
         ManejoEEPROM::guardarTarjetaConfigEEPROM();
     } else {
         imprimirSerial("ID cargado de memoria: " + String(configLora.IDLora), 'g');
-        mostrarInfo("ID cargado: " + String(configLora.IDLora));
+        //mostrarInfo("ID cargado: " + String(configLora.IDLora));
     }
 
     if (configLora.Canal < 0 || configLora.Canal > 8) {
@@ -366,7 +364,7 @@ void setup() {
         ManejoEEPROM::guardarTarjetaConfigEEPROM();
     } else {
         imprimirSerial("Canal cargado de memoria: " + String(configLora.Canal) + " (" + String(canales[configLora.Canal], 1) + " MHz)", 'g');
-        mostrarInfo("Canal cargado: " + String(configLora.Canal));
+        //mostrarInfo("Canal cargado: " + String(configLora.Canal));
     }
 
     if (lora.begin(canales[configLora.Canal]) != RADIOLIB_ERR_NONE) {

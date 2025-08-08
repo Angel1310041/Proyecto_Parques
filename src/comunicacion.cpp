@@ -460,7 +460,6 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
             } else if(comandoProcesar.startsWith("RGB>")){
                 String color = comandoProcesar.substring(4); // Extrae el color después de '>'
                 manejarComandoRGB(color, respuesta);
-                // respuesta ya se asigna en manejarComandoRGB
             } else if (comandoProcesar.startsWith("SCR")) {
                 accion = comandoProcesar.substring(4, 5);
                 if (accion == "L") {
@@ -562,7 +561,7 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
                                 ",CANAL:" + String(configLora.Canal) + 
                                 ",UART:" + String(configLora.UART ? "ON" : "OFF") +
                                 ",I2C:" + String(configLora.I2C ? "ON" : "OFF") +
-                                ",DEBUG:" + String(configLora.DEBUG ? "ON" : "OFF")+
+                                ",DEBUG:" + String(configLora.DEBUG ? "ON" : "OFF") +
                                 ",PANTALLA:" + String(configLora.Pantalla ? "ON" : "OFF") +
                                 ",VERSION:" + Version;
                 imprimirSerial("Enviando estado de la tarjeta: " + estado, 'c');
@@ -632,7 +631,20 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
                     Interfaz::entrarModoProgramacion(); 
                 }
                 respuesta = "Entrando a modo programación";
-            } else {
+            } else if (comandoProcesar == "TEST") {
+    imprimirSerial("Ejecutando comando TEST: mostrando mensaje personalizado y parpadeando LED_STATUS 10s", 'c');
+    Heltec.display->clear();
+    Heltec.display->drawString(0, 0, "TEST: Esta es una prueba de LoRa");
+    Heltec.display->display();
+    unsigned long startTime = millis();
+    while (millis() - startTime < 10000) {
+        digitalWrite(LED_STATUS, HIGH);
+        delay(100);
+        digitalWrite(LED_STATUS, LOW);
+        delay(100);
+    }
+    respuesta = "TEST completado: Mensaje mostrado y LED parpadeado 10s";
+} else {
                 respuesta = "ERR: Comando LoRa desconocido";
                 imprimirSerial("Comando LoRa desconocido: " + comandoProcesar, 'r');
             }
@@ -649,10 +661,7 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
         imprimirSerial("Comando ignorado, no es para este ID (" + String(configLora.IDLora) + ") ni para 000. Destino recibido: " + comandoDestinoID, 'y');
         respuesta = "IGNORADO: " + comandoDestinoID;
     }
-
-    // RESPUESTA REMOTA GENERAL PARA TODOS LOS COMANDOS POR LORA
-    // No responder si el comando recibido es una respuesta (idDestino == configLora.IDLora && idOrigen == configLora.IDLora)
-if (red == 'L' && !respuesta.isEmpty() && !esRespuesta) {
+    if (red == 'L' && !respuesta.isEmpty() && !esRespuesta) {
         ManejoComunicacion::enviarRespuestaRemota(idOrigen, red, respuesta, valorAleatorio);
     }
 }

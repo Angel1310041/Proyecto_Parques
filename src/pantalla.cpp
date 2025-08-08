@@ -16,12 +16,12 @@ void inicializarPantalla() {
   Heltec.display->setFont(ArialMT_Plain_10); 
   Heltec.display->setTextAlignment(TEXT_ALIGN_LEFT);
   Heltec.display->clear();
-  Heltec.display->drawString(0, 0, "Iniciando LoRa...");
-  Heltec.display->display();
 
   // Apaga o enciende el display según el valor guardado
   if (displayActivo) {
     Heltec.display->displayOn();
+    // Mostrar el estado LoRa al iniciar
+    mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), VERSION_FIRMWARE);
   } else {
     Heltec.display->displayOff();
   }
@@ -49,10 +49,11 @@ void mostrarMensaje(const String& titulo, const String& mensaje, int delayMs) {
 void mostrarEstadoLoRa(const String& idNodo, const String& canal, const String& version) {
   if (displayActivo) {
     Heltec.display->clear();
-    Heltec.display->drawString(0, 0, "ID: " + idNodo);
-    Heltec.display->drawString(0, 15, "Canal: " + canal);
-    Heltec.display->drawString(0, 30, "Ver: " + version);
-    Heltec.display->drawString(0, 45, "Esperando mensajes...");
+    Heltec.display->drawString(0, 0, "ID: " + idNodo + "  Canal: " + canal);
+    Heltec.display->drawString(0, 15, "Ver: " + version);
+    if (configLora.UART) {
+      Heltec.display->drawString(0, 30, "Vecinal: SV12345670 P:01");
+    }
     Heltec.display->display();
   }
 }
@@ -122,7 +123,8 @@ void configurarDisplay(bool habilitar) {
 
   if (habilitar) {
     Heltec.display->displayOn();
-    mostrarInfo("Display HABILITADO.");
+    // Solo mostrar el estado LoRa, NO el mensaje de info
+    mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), VERSION_FIRMWARE);
   } else {
     Heltec.display->displayOff();
     Serial.println("Display DESHABILITADO.");
