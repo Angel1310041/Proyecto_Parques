@@ -399,6 +399,14 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
     String comandoProcesar = comandoRecibido.substring(segundoSep + 1, tercerSep); 
     String valorAleatorio = comandoRecibido.substring(tercerSep + 1); 
 
+    // ==== Bloquea procesamiento de INFOV si viene por LoRa ====
+    if (red == 'L' && comandoProcesar.indexOf("INFOV") != -1) {
+        imprimirSerial("Comando INFOV por LoRa ignorado para evitar watchdog.", 'y');
+        respuesta = "";
+        return;
+    }
+    // ===========================================================
+    
     String prefix1 = "";
     String accion = "";
 
@@ -407,7 +415,7 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
     imprimirSerial("Red -> " + String(red));
     imprimirSerial("Comando a Procesar -> " + comandoProcesar);
     imprimirSerial("Valor Aleatorio -> " + valorAleatorio);
-    
+
     bool esRespuesta = comandoProcesar.startsWith("RESP:");
 
     if (strcmp(comandoDestinoID.c_str(), configLora.IDLora) == 0 || strcmp(comandoDestinoID.c_str(), "000") == 0) {
@@ -577,7 +585,7 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
                     imprimirSerial("Desactivando la comunicacion I2C", 'y');
                     configLora.I2C = false;
                     ManejoEEPROM::guardarTarjetaConfigEEPROM();
-                    respuesta = "I2C desactivada";
+                    respuesta = "I2C deshabilitada";
                 } else if (accion == "1") {
                     imprimirSerial("Activando la comunicacion I2C");
                     configLora.I2C = true;
@@ -606,7 +614,7 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
                     imprimirSerial("Desactivando la comunicacion UART");
                     configLora.UART = false;
                     ManejoEEPROM::guardarTarjetaConfigEEPROM();
-                    respuesta = "UART desactivada";
+                    respuesta = "UART deshabilitada";
                 } else if (accion == "1") {
                     imprimirSerial("Activando la comunicacion UART");
                     configLora.UART = true;
@@ -632,19 +640,19 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
                 }
                 respuesta = "Entrando a modo programación";
             } else if (comandoProcesar == "TEST") {
-    imprimirSerial("Ejecutando comando TEST: mostrando mensaje personalizado y parpadeando LED_STATUS 10s", 'c');
-    Heltec.display->clear();
-    Heltec.display->drawString(0, 0, "TEST: Esta es una prueba de LoRa");
-    Heltec.display->display();
-    unsigned long startTime = millis();
-    while (millis() - startTime < 10000) {
-        digitalWrite(LED_STATUS, HIGH);
-        delay(100);
-        digitalWrite(LED_STATUS, LOW);
-        delay(100);
-    }
-    respuesta = "TEST completado: Mensaje mostrado y LED parpadeado 10s";
-} else {
+                imprimirSerial("Ejecutando comando TEST: mostrando mensaje personalizado y parpadeando LED_STATUS 10s", 'c');
+                Heltec.display->clear();
+                Heltec.display->drawString(0, 0, "TEST: Esta es una prueba de LoRa");
+                Heltec.display->display();
+                unsigned long startTime = millis();
+                while (millis() - startTime < 10000) {
+                    digitalWrite(LED_STATUS, HIGH);
+                    delay(100);
+                    digitalWrite(LED_STATUS, LOW);
+                    delay(100);
+                }
+                respuesta = "TEST completado: Mensaje mostrado y LED parpadeado 10s";
+            } else {
                 respuesta = "ERR: Comando LoRa desconocido";
                 imprimirSerial("Comando LoRa desconocido: " + comandoProcesar, 'r');
             }
@@ -661,6 +669,14 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
         imprimirSerial("Comando ignorado, no es para este ID (" + String(configLora.IDLora) + ") ni para 000. Destino recibido: " + comandoDestinoID, 'y');
         respuesta = "IGNORADO: " + comandoDestinoID;
     }
+
+    // SOLO limitar truncado para LoRa ('L') a 48 caracteres
+    const size_t MAX_RESPUESTA_LORA = 48;
+    if (red == 'L' && respuesta.length() > MAX_RESPUESTA_LORA) {
+        respuesta = respuesta.substring(0, MAX_RESPUESTA_LORA);
+        imprimirSerial("Advertencia: respuesta truncada a 48 caracteres", 'y');
+    }
+
     if (red == 'L' && !respuesta.isEmpty() && !esRespuesta) {
         ManejoComunicacion::enviarRespuestaRemota(idOrigen, red, respuesta, valorAleatorio);
     }

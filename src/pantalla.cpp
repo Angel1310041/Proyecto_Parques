@@ -72,7 +72,7 @@ void mostrarMensajeRecibido(const String& origen, const String& mensaje) {
     Serial.println("[DISPLAY] MSG Recibido!");
     Serial.println("[DISPLAY] De: " + origen);
     Serial.println("[DISPLAY] Msg: " + mensaje);
-    vTaskDelay(200 / portTICK_PERIOD_MS); 
+    vTaskDelay(10000 / portTICK_PERIOD_MS); 
     mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), VERSION_FIRMWARE);
   }
 }
