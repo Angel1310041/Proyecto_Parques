@@ -24,6 +24,7 @@ static Activacion activaciones[2] = {
       static void initI2C();
       static void initUART();
       static int scannerI2C();
+      static void gestionarTimersSalidas(); 
       static void escribirVecinal(String envioVecinal);
       static void enviarRespuestaRemota(const String& idOrigen, char red, const String& mensaje, const String& valorAleatorio);
       static void procesarComando(const String &comandoRecibido, String &respuesta, const String &idOrigen);

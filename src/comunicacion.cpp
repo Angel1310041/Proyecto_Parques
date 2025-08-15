@@ -24,7 +24,8 @@ unsigned long io1TimerStart = 0;
 unsigned long io2TimerStart = 0;
 bool io1TimerActive = false;
 bool io2TimerActive = false;
-const unsigned long IO_TIMEOUT_MS = 5UL * 60UL * 1000UL; // 5 minutos
+unsigned long io1TimerSeconds = 0; // segs dinámica para OUT
+unsigned long io2TimerSeconds = 0;
 
 // Definición de los objetos IRsend para cada reflector
 IRsend irsend1(PIN_R1);
@@ -336,13 +337,32 @@ String ManejoComunicacion::leerSerial() {
     return "";
 }
 
+void ManejoComunicacion::gestionarTimersSalidas() {
+    if (io1TimerActive && io1TimerSeconds > 0) {
+        if ((millis() - io1TimerStart) >= io1TimerSeconds * 1000) {
+            digitalWrite(PIN_IO1, LOW);
+            io1TimerActive = false;
+            io1TimerSeconds = 0;
+            imprimirSerial("PIN_IO1 apagado por timeout dinámica.", 'y');
+        }
+    }
+    if (io2TimerActive && io2TimerSeconds > 0) {
+        if ((millis() - io2TimerStart) >= io2TimerSeconds * 1000) {
+            digitalWrite(PIN_IO2, LOW);
+            io2TimerActive = false;
+            io2TimerSeconds = 0;
+            imprimirSerial("PIN_IO2 apagado por timeout dinámica.", 'y');
+        }
+    }
+}
+
 void ManejoComunicacion::envioMsjLoRa(String comandoLoRa, const String& destino) {
     esp_task_wdt_reset(); // <-- Antes de transmitir
     String msgID = String(configLora.IDLora) + "-" + String(millis());
     char paquete[256];
     snprintf(paquete, sizeof(paquete), "ORIG:%s|DEST:%s|MSG:%s|HOP:%s|CANAL:%d|ID:%s",
         configLora.IDLora, destino.c_str(), comandoLoRa.c_str(), destino.c_str(), configLora.Canal, msgID.c_str());
-    imprimirSerial("Enviando comando " + String(paquete) + " a lora con el ID " + destino);
+    imprimirSerial("Enviando " + String(paquete) + " a lora " + destino);
     lora.standby();
     int resultado = lora.transmit(paquete);
     esp_task_wdt_reset(); // <-- Después de transmitir
@@ -355,12 +375,12 @@ void ManejoComunicacion::enviarRespuestaRemota(const String& idOrigen, char red,
         // Estructura: ID_ORIGEN@L@RESP:mensaje@valorAleatorio
         String respuestaCmd = idOrigen + "@L@RESP:" + mensaje + "@" + valorAleatorio + "@";
         ManejoComunicacion::envioMsjLoRa(respuestaCmd, idOrigen);
-        imprimirSerial("Respuesta enviada por LoRa a " + idOrigen + ": " + mensaje, 'g');
+        imprimirSerial("Respuesta enviada " + idOrigen + ": " + mensaje, 'g');
         vTaskDelay(10 / portTICK_PERIOD_MS); // <-- Cede el control al RTOS para evitar WDT
     } else if (red == 'V') {
         String respuestaCmd = mensaje + ">" + valorAleatorio;
         ManejoComunicacion::escribirVecinal(respuestaCmd);
-        imprimirSerial("Respuesta enviada por Vecinal a " + idOrigen + ": " + mensaje, 'g');
+        imprimirSerial("Respuesta enviada " + idOrigen + ": " + mensaje, 'g');
     } else {
         imprimirSerial("Red desconocida para enviar respuesta: " + String(red), 'r');
     }
@@ -504,77 +524,93 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
                             delay(50);
                             imprimirSerial("Enviando codigo IR " + String(irCode, HEX) + " a reflector " + String(i + 1), 'g');
                         }
-                        respuesta = "Comando IR " + String(irCode, HEX) + " enviado a TODOS los reflectores.";
+                        respuesta = "R:" + String(reflectorID) + ",F:" + String(funcion) + ",C:" + String(irCode, HEX);
                     } else {
                         irsenders[reflectorID - 1]->sendNEC(irCode, 32);
                         respuesta = "Comando IR " + String(irCode, HEX) + " enviado a reflector " + String(reflectorID);
                         imprimirSerial(respuesta, 'g');
                     }
                 }
-            } else if (comandoProcesar.startsWith("OUT>")) {
-                int primerMayor = comandoProcesar.indexOf('>', 4);
-                if (primerMayor == -1) {
-                    respuesta = "ERR: Formato OUT invalido. Usa: OUT>{1/2}>{0/1/L}";
-                    imprimirSerial(respuesta, 'r');
-                } else {
-                    String salidaStr = comandoProcesar.substring(4, primerMayor);
-                    String accionStr = comandoProcesar.substring(primerMayor + 1);
+            } else if (comandoProcesar.startsWith("OUT")) {
+            // Formato: OUTxyz, donde
+            // x = id salida (0=ambas, 1=IO1, 2=IO2)
+            // y = estado (0=apagado, 1=encender)
+            // zzz = timer (en segundos, tres dígitos)
 
-                    int pin = -1;
-                    bool isIO1 = false, isIO2 = false;
+            if (comandoProcesar.length() >= 7) {
+                char salidaChar = comandoProcesar.charAt(3);
+                char estadoChar = comandoProcesar.charAt(4);
+                String timerStr = comandoProcesar.substring(5, 8);
 
-                    if (salidaStr == "1") { pin = PIN_IO1; isIO1 = true; }
-                    else if (salidaStr == "2") { pin = PIN_IO2; isIO2 = true; }
-                    else {
-                        respuesta = "ERR: Salida no reconocida: " + salidaStr + ". Usa 1 o 2.";
-                        imprimirSerial(respuesta, 'r');
-                    }
+                int salidaId = salidaChar - '0';
+                int estado = estadoChar - '0';
+                int timerSegundos = timerStr.toInt();
 
-                    if (accionStr == "1") {
-                        pinMode(pin, OUTPUT);
-                        digitalWrite(pin, HIGH);
-                        respuesta = "Pin IO" + salidaStr + " habilitado (HIGH)";
-                        imprimirSerial(respuesta, 'g');
-                        if (isIO1) {
+                if ((salidaId >= 0 && salidaId <= 2) && (estado == 0 || estado == 1) && timerSegundos >= 0) {
+                    if (salidaId == 0) {
+                        // Ambas salidas
+                        pinMode(PIN_IO1, OUTPUT);
+                        pinMode(PIN_IO2, OUTPUT);
+                        digitalWrite(PIN_IO1, estado ? HIGH : LOW);
+                        digitalWrite(PIN_IO2, estado ? HIGH : LOW);
+
+                        if (estado == 1 && timerSegundos > 0) {
+                            io1TimerStart = millis();
+                            io2TimerStart = millis();
+                            io1TimerActive = true;
+                            io2TimerActive = true;
+                            io1TimerSeconds = timerSegundos;
+                            io2TimerSeconds = timerSegundos;
+                        } else {
+                            io1TimerActive = false;
+                            io2TimerActive = false;
+                            io1TimerSeconds = 0;
+                            io2TimerSeconds = 0;
+                        }
+                    } else if (salidaId == 1) {
+                        pinMode(PIN_IO1, OUTPUT);
+                        digitalWrite(PIN_IO1, estado ? HIGH : LOW);
+                        if (estado == 1 && timerSegundos > 0) {
                             io1TimerStart = millis();
                             io1TimerActive = true;
-                        } else if (isIO2) {
+                            io1TimerSeconds = timerSegundos;
+                        } else {
+                            io1TimerActive = false;
+                            io1TimerSeconds = 0;
+                        }
+                    } else if (salidaId == 2) {
+                        pinMode(PIN_IO2, OUTPUT);
+                        digitalWrite(PIN_IO2, estado ? HIGH : LOW);
+                        if (estado == 1 && timerSegundos > 0) {
                             io2TimerStart = millis();
                             io2TimerActive = true;
-                        }
-                    } else if (accionStr == "0") {
-                        pinMode(pin, OUTPUT);
-                        digitalWrite(pin, LOW);
-                        respuesta = "Pin IO" + salidaStr + " deshabilitado (LOW)";
-                        imprimirSerial(respuesta, 'y');
-                        if (isIO1) {
-                            io1TimerActive = false;
-                            io1TimerStart = 0;
-                        } else if (isIO2) {
+                            io2TimerSeconds = timerSegundos;
+                        } else {
                             io2TimerActive = false;
-                            io2TimerStart = 0;
+                            io2TimerSeconds = 0;
                         }
-                    } else if (accionStr == "L") {
-                        pinMode(pin, INPUT);
-                        int estado = digitalRead(pin);
-                        respuesta = "Pin IO" + salidaStr + " estado: " + String(estado ? "HABILITADO (HIGH)" : "DESHABILITADO (LOW)");
-                        imprimirSerial(respuesta, 'c');
-                    } else {
-                        respuesta = "ERR: Acción no reconocida: " + accionStr + ". Usa 0, 1 o L.";
-                        imprimirSerial(respuesta, 'r');
                     }
+                    imprimirSerial("OUT: Pin " + String(salidaId) + " => " + String(estado) + " por " + String(timerSegundos) + "seg", 'g');
+                } else {
+                    imprimirSerial("Formato OUT invalido o fuera de rango.", 'r');
                 }
-            } else if(comandoProcesar == "INFO") {
-                String estado = "ID:" + String(configLora.IDLora) +
-                                ",CANAL:" + String(configLora.Canal) + 
-                                ",UART:" + String(configLora.UART ? "ON" : "OFF") +
-                                ",I2C:" + String(configLora.I2C ? "ON" : "OFF") +
-                                ",DEBUG:" + String(configLora.DEBUG ? "ON" : "OFF") +
-                                ",PANTALLA:" + String(configLora.Pantalla ? "ON" : "OFF") +
-                                ",VERSION:" + Version;
-                imprimirSerial("Enviando estado de la tarjeta: " + estado, 'c');
-                respuesta = estado;
-            } else if (comandoProcesar.startsWith("I2C")) {
+            } else {
+                imprimirSerial("Formato OUT demasiado corto.", 'r');
+            }
+        } else if (comandoProcesar == "INFO") {
+    // Limita ID a 3 caracteres y version a 5 caracteres
+    String idStr = String(configLora.IDLora);
+    if (idStr.length() > 3) idStr = idStr.substring(0, 3);
+    String versionStr = Version;
+    if (versionStr.length() > 7) versionStr = versionStr.substring(0, 7);
+    String estado = "I:" + idStr +
+                    ",C:" + String(configLora.Canal) +
+                    ",U:" + (configLora.UART ? "Y" : "N") +
+                    ",I:" + (configLora.I2C ? "Y" : "N") +
+                    ",V:" + versionStr;
+    imprimirSerial("Enviando estado ultra-compacto: " + estado, 'c');
+    respuesta = estado;
+}  else if (comandoProcesar.startsWith("I2C")) {
                 accion = comandoProcesar.substring(4, 5);
                 if (accion == "L") {
                     respuesta = "I2C " + String(configLora.I2C ? "activada" : "desactivada");
@@ -651,7 +687,7 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
                     digitalWrite(LED_STATUS, LOW);
                     delay(100);
                 }
-                respuesta = "TEST completado: Mensaje mostrado y LED parpadeado 10s";
+                respuesta = "TEST completado";
             } else {
                 respuesta = "ERR: Comando LoRa desconocido";
                 imprimirSerial("Comando LoRa desconocido: " + comandoProcesar, 'r');
@@ -671,7 +707,7 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
     }
 
     // SOLO limitar truncado para LoRa ('L') a 48 caracteres
-    const size_t MAX_RESPUESTA_LORA = 48;
+    const size_t MAX_RESPUESTA_LORA = 58;
     if (red == 'L' && respuesta.length() > MAX_RESPUESTA_LORA) {
         respuesta = respuesta.substring(0, MAX_RESPUESTA_LORA);
         imprimirSerial("Advertencia: respuesta truncada a 48 caracteres", 'y');

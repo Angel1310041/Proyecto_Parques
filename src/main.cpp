@@ -11,7 +11,7 @@
 #include "freertos/queue.h"
 
 SX1262 lora = new Module(LORA_CS, LORA_DIO1, LORA_RST, LORA_BUSY);
-String Version = "4.1.2.1";
+String Version = "4.2.1.1";
 volatile bool receivedFlag = false;
 bool modoProgramacion = false;
 
@@ -243,7 +243,7 @@ void recibirComandosLoRa(void *pvParameters) {
                             String comando = comandoRecibido.substring(idx2 + 1, idx3);
                             if (comando.indexOf("RESP:") != -1) {
                                 imprimirSerial("Mensaje recibido es una respuesta (detectado RESP:), no se procesa como comando.", 'c');
-                                mostrarMensajeRecibido("RESPUESTA", comandoRecibido);
+                                //mostrarMensajeRecibido("RESPUESTA", comandoRecibido);
                                 lora.startReceive();
                                 mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), Version);
                                 continue; // NO PROCESAR
@@ -262,7 +262,7 @@ void recibirComandosLoRa(void *pvParameters) {
                         if (idxOrig != -1 && idxPipeOrig != -1) {
                             origen = msg.substring(idxOrig + 5, idxPipeOrig);
                         }
-                        mostrarMensajeRecibido(origen, comandoRecibido); 
+                        //mostrarMensajeRecibido(origen, comandoRecibido); 
                         ManejoComunicacion::procesarComando(comandoRecibido, respuesta, origen); 
                         ultimoComandoRecibido = comandoRecibido;
                     } else {
@@ -370,12 +370,16 @@ void setup() {
     if (lora.begin(canales[configLora.Canal]) != RADIOLIB_ERR_NONE) {
         imprimirSerial("LoRa init failed!", 'r'); mostrarError("LoRa init failed!"); while (true);
     }
-    lora.setOutputPower(17);      // Potencia máxima para SX1262 (en dBm)
-    lora.setSpreadingFactor(12);  // SF12 = máximo alcance
-    lora.setBandwidth(125.0);     // 125 kHz
-    lora.setCodingRate(7);
-    lora.setDio1Action(setFlag);
-    lora.startReceive();
+lora.setOutputPower(17);         // Potencia máxima (hasta 22dBm, ajusta según regulaciones/región)
+    lora.setSpreadingFactor(11);     // SF11 = buen alcance sin perder mucha velocidad
+    lora.setBandwidth(62.5);         // 62.5kHz BW (mejor sensibilidad que 125kHz)
+    lora.setCodingRate(6);           // CR 4/6 (valor 6 en RadioLib)
+    lora.setSyncWord(0x12);          // Sync Word público
+    lora.setPreambleLength(12);      // Preambulo largo para robustez
+    lora.setCRC(true);               // Habilita CRC en RadioLib
+
+    lora.setDio1Action(setFlag);     // Callback para notificación de paquete recibido
+    lora.startReceive();            // Habilita CRC
     pinMode(LED_STATUS, OUTPUT);
 
     imprimirSerial("LoRa ready.", 'g');
@@ -463,8 +467,8 @@ void setup() {
 void loop() {
     vTaskDelay(100 / portTICK_PERIOD_MS);
     modoprogporbotonfisico();
-
-    if (io1TimerActive && (millis() - io1TimerStart >= IO_TIMEOUT_MS)) {
+    ManejoComunicacion::gestionarTimersSalidas();
+    /*if (io1TimerActive && (millis() - io1TimerStart >= IO_TIMEOUT_MS)) {
         digitalWrite(PIN_IO1, LOW);
         io1TimerActive = false;
         io1TimerStart = 0;
@@ -475,5 +479,5 @@ void loop() {
         io2TimerActive = false;
         io2TimerStart = 0;
         imprimirSerial("PIN_IO2 apagado automáticamente tras 5 minutos.", 'y');
-    }
+    }*/
 }
