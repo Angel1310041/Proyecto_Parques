@@ -2,6 +2,7 @@
 #include <RCSwitch.h>
 #include <IRremoteESP8266.h>
 #include <IRsend.h>
+#include <set>
 #include "config.h"
 #include "pantalla.h"
 #include "heltec.h"
@@ -47,6 +48,40 @@ const uint64_t reflector_codes[] = {
     0xff8877, 0xff08f7, 0xff48b7, 0xffc837
 };
 const int NUM_REFLECTOR_FUNCTIONS = sizeof(reflector_codes) / sizeof(reflector_codes[0]);
+
+// -------------- Soporte a comando de lista LoRa --------------
+static std::set<String> idsContestaronLista; // IDs únicos que respondieron
+static unsigned long tiempoInicioLista = 0;
+static bool esperandoLista = false;
+static String valorAleatorioLista = "";
+
+void ManejoComunicacion::iniciarPaseLista() {
+    idsContestaronLista.clear();
+    valorAleatorioLista = String(random(10, 99));
+    String comandoLista = "000@L@LISTA@" + valorAleatorioLista;
+    esperandoLista = true;
+    tiempoInicioLista = millis();
+    imprimirSerial("[PASE LISTA] Enviando comando LISTA (LoRa broadcast)", 'b');
+    ManejoComunicacion::envioMsjLoRa(comandoLista, "000");
+}
+
+void ManejoComunicacion::gestionarPaseLista() {
+    // Llamar periódicamente (por ejemplo en el loop principal)
+    if (esperandoLista && millis() - tiempoInicioLista > 1500) { // 1.5 segundos de espera
+        imprimirSerial("\n===== RESULTADO PASE DE LISTA =====", 'm');
+        if (idsContestaronLista.empty()) {
+            imprimirSerial("No se recibieron respuestas de LoRa en la red.", 'r');
+        } else {
+            for (const auto& id : idsContestaronLista) {
+                imprimirSerial("RESP: Nodo presente: " + id, 'g');
+            }
+        }
+        imprimirSerial("===========================\n", 'm');
+        esperandoLista = false;
+        idsContestaronLista.clear();
+    }
+}
+// ------------------------------------------------------------
 
 void habilitarPantalla() {
     configLora.Pantalla = true;
@@ -328,6 +363,11 @@ String ManejoComunicacion::leerSerial() {
     if (Serial.available()) {
         comandoVecinal = Serial.readStringUntil('\n');
         if (comandoVecinal != "") {
+            // Soporta disparar el pase de lista desde Serial con el comando especial "PASELISTA"
+            if (comandoVecinal.equalsIgnoreCase("PASELISTA")) {
+                ManejoComunicacion::iniciarPaseLista();
+                imprimirSerial("Comando PASELISTA recibido por serial. Comienza el pase.", 'b');
+            }
             imprimirSerial("Comando recibido en Serial: " + comandoVecinal, 'y');
             return comandoVecinal;
         }
@@ -484,15 +524,15 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
                     }
                 }
             }else if (comandoProcesar == "AP") {
-    int nuevaPotencia = 20;
+    int nuevaPotencia = 22;
     int canalAlto = 8;
     lora.setOutputPower(nuevaPotencia); // Cambia potencia en el hardware
     configLora.LoRaPower = nuevaPotencia;
     configLora.Canal = canalAlto;
     ManejoEEPROM::guardarTarjetaConfigEEPROM();
     lora.setFrequency(canales[canalAlto]);  // Cambia el canal en LoRa
-    respuesta = "PWR:20, Canal:8";
-    imprimirSerial("Potencia LoRa: 20dBm, canal cambiado a 8 (" + String(canales[canalAlto]) + "MHz)", 'g');
+    respuesta = "PWR:22, Canal:8";
+    imprimirSerial("Potencia LoRa: 22dBm, canal cambiado a 8 (" + String(canales[canalAlto]) + "MHz)", 'g');
 } else if (comandoProcesar == "BP") {
     int nuevaPotencia = 17;
     int canalBajo = 0;
@@ -731,7 +771,7 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
         imprimirSerial("Advertencia: respuesta truncada a 48 caracteres", 'y');
     }
 
-    if (red == 'L' && !respuesta.isEmpty() && !esRespuesta) {
-        ManejoComunicacion::enviarRespuestaRemota(idOrigen, red, respuesta, valorAleatorio);
-    }
+    if (red == 'L' && !respuesta.isEmpty() && !esRespuesta && idOrigen != String(configLora.IDLora)) {
+    ManejoComunicacion::enviarRespuestaRemota(idOrigen, red, respuesta, valorAleatorio);
+}
 }

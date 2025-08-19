@@ -11,7 +11,7 @@
 #include "freertos/queue.h"
 
 SX1262 lora = new Module(LORA_CS, LORA_DIO1, LORA_RST, LORA_BUSY);
-String Version = "4.3.1.1";
+String Version = "4.3.2.1";
 volatile bool receivedFlag = false;
 bool modoProgramacion = false;
 
@@ -26,9 +26,6 @@ extern String ultimoComandoRecibido;
 String msgIdBuffer[MSG_ID_BUFFER_SIZE];
 int msgIdBufferIndex = 0;
 
-#define MAX_NODOS_ACTIVOS 32
-String nodosActivos[MAX_NODOS_ACTIVOS];
-int numNodosActivos = 0;
 String mensaje = "";
 
 #define LORA_TX_QUEUE_SIZE 8
@@ -55,21 +52,6 @@ void imprimirSerial(String mensaje, char color) {
   Serial.print(colorCode);
   Serial.println(mensaje);
   Serial.print("\033[0m");
-}
-
-void agregarNodoActivo(const String& id) {
-    for (int i = 0; i < numNodosActivos; i++)
-        if (nodosActivos[i] == id) return;
-    if (numNodosActivos < MAX_NODOS_ACTIVOS)
-        nodosActivos[numNodosActivos++] = id;
-}
-
-void limpiarNodosActivos() { numNodosActivos = 0; }
-
-void mostrarNodosActivos() {
-    Serial.println("Nodos activos detectados:");
-    for (int i = 0; i < numNodosActivos; i++)
-        Serial.println(" - " + nodosActivos[i]);
 }
 
 String generarMsgID() { return String(configLora.IDLora) + "-" + String(millis()); }
@@ -154,15 +136,16 @@ void recibirComandoSerial(void *pvParameters) {
                 String comando = comandoSerial.substring(idx2 + 1, idx3);
 
                 if (strcmp(destino.c_str(), configLora.IDLora) == 0 || strcmp(destino.c_str(), "000") == 0) {
-                    imprimirSerial("Procesando comando serial localmente (destino: " + destino + ").", 'g');
-                    ManejoComunicacion::procesarComando(comandoSerial, respuesta, String(configLora.IDLora));
-                    if (!respuesta.isEmpty()) {
-                        imprimirSerial("Respuesta local: " + respuesta, 'g');
-                    }
-                    if (strcmp(destino.c_str(), "000") == 0) {
-                        enviarComandoEstructurado(destino, red, comando);
-                    }
-                } else {
+    if (strcmp(destino.c_str(), "000") == 0) {
+        enviarComandoEstructurado(destino, red, comando); // REENVÍA PRIMERO por LoRa
+        vTaskDelay(100 / portTICK_PERIOD_MS); 
+    }
+    imprimirSerial("Procesando comando serial localmente (destino: " + destino + ").", 'g');
+    ManejoComunicacion::procesarComando(comandoSerial, respuesta, String(configLora.IDLora));
+    if (!respuesta.isEmpty()) {
+        imprimirSerial("Respuesta local: " + respuesta, 'g');
+    }
+} else {
                     enviarComandoEstructurado(destino, red, comando);
                 }
             } else {
@@ -304,14 +287,15 @@ void recibirComandosVecinal(void *pvParameters) {
         String comando = comandoVecinal.substring(idx2 + 1, idx3);
 
         if (strcmp(destino.c_str(), configLora.IDLora) == 0 || strcmp(destino.c_str(), "000") == 0) {
-          ManejoComunicacion::procesarComando(comandoVecinal, respuesta, String(configLora.IDLora));
-          if (!respuesta.isEmpty()) {
-            imprimirSerial("Respuesta: " + respuesta, 'g');
-          }
-          if (strcmp(destino.c_str(), "000") == 0) {
-            enviarComandoEstructurado(destino, red, comando);
-          }
-        } else {
+    if (strcmp(destino.c_str(), "000") == 0) {
+        enviarComandoEstructurado(destino, red, comando); // REENVÍA PRIMERO por LoRa
+        vTaskDelay(100 / portTICK_PERIOD_MS); 
+    }
+    ManejoComunicacion::procesarComando(comandoVecinal, respuesta, String(configLora.IDLora));
+    if (!respuesta.isEmpty()) {
+        imprimirSerial("Respuesta: " + respuesta, 'g');
+    }
+} else {
           enviarComandoEstructurado(destino, red, comando);
         }
       } else {
@@ -371,11 +355,12 @@ void setup() {
         imprimirSerial("LoRa init failed!", 'r'); mostrarError("LoRa init failed!"); while (true);
     }
 lora.setOutputPower(17);         // Potencia máxima (hasta 22dBm, ajusta según regulaciones/región)
-    lora.setSpreadingFactor(11);     // SF11 = buen alcance sin perder mucha velocidad
-    lora.setBandwidth(62.5);         // 62.5kHz BW (mejor sensibilidad que 125kHz)
-    lora.setCodingRate(6);           // CR 4/6 (valor 6 en RadioLib)
+    lora.setSpreadingFactor(12);     // SF11 = buen alcance sin perder mucha velocidad
+    lora.setBandwidth(125.0);         // 62.5kHz BW (mejor sensibilidad que 125kHz)
+    lora.setCodingRate(8);           // CR 4/6 (valor 6 en RadioLib)
     lora.setSyncWord(0x12);          // Sync Word público
-    lora.setPreambleLength(12);      // Preambulo largo para robustez
+    lora.setPreambleLength(16);      // Preambulo largo para robustez
+    lora.setRxBoostedGainMode(true); // Habilita ganancia RX mejorada
     lora.setCRC(true);               // Habilita CRC en RadioLib
 
     lora.setDio1Action(setFlag);     // Callback para notificación de paquete recibido
