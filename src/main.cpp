@@ -11,7 +11,7 @@
 #include "freertos/queue.h"
 
 SX1262 lora = new Module(LORA_CS, LORA_DIO1, LORA_RST, LORA_BUSY);
-String Version = "4.2.1.1";
+String Version = "4.3.1.1";
 volatile bool receivedFlag = false;
 bool modoProgramacion = false;
 
@@ -364,7 +364,7 @@ void setup() {
         ManejoEEPROM::guardarTarjetaConfigEEPROM();
     } else {
         imprimirSerial("Canal cargado de memoria: " + String(configLora.Canal) + " (" + String(canales[configLora.Canal], 1) + " MHz)", 'g');
-        //mostrarInfo("Canal cargado: " + String(configLora.Canal));
+        mostrarInfo("Canal cargado: " + String(configLora.Canal));
     }
 
     if (lora.begin(canales[configLora.Canal]) != RADIOLIB_ERR_NONE) {
@@ -468,16 +468,4 @@ void loop() {
     vTaskDelay(100 / portTICK_PERIOD_MS);
     modoprogporbotonfisico();
     ManejoComunicacion::gestionarTimersSalidas();
-    /*if (io1TimerActive && (millis() - io1TimerStart >= IO_TIMEOUT_MS)) {
-        digitalWrite(PIN_IO1, LOW);
-        io1TimerActive = false;
-        io1TimerStart = 0;
-        imprimirSerial("PIN_IO1 apagado automáticamente tras 5 minutos.", 'y');
-    }
-    if (io2TimerActive && (millis() - io2TimerStart >= IO_TIMEOUT_MS)) {
-        digitalWrite(PIN_IO2, LOW);
-        io2TimerActive = false;
-        io2TimerStart = 0;
-        imprimirSerial("PIN_IO2 apagado automáticamente tras 5 minutos.", 'y');
-    }*/
 }

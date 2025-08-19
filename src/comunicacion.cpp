@@ -161,10 +161,8 @@ void manejarComandoRGB(const String& color, String& respuesta) {
     analogWrite(PIN_IO4, valR); // ROJO
     analogWrite(PIN_IO5, valG); // VERDE
     analogWrite(PIN_IO6, valB); // AZUL
-
     imprimirSerial(respuesta, 'c');
 }
-
 
 void ManejoComunicacion::initRFReceiver() {
     mySwitch.enableReceive(RECEPTOR_RF); 
@@ -485,7 +483,27 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
                         respuesta = "Formato de comando de canal inválido";
                     }
                 }
-            } else if(comandoProcesar.startsWith("RGB>")){
+            }else if (comandoProcesar == "AP") {
+    int nuevaPotencia = 20;
+    int canalAlto = 8;
+    lora.setOutputPower(nuevaPotencia); // Cambia potencia en el hardware
+    configLora.LoRaPower = nuevaPotencia;
+    configLora.Canal = canalAlto;
+    ManejoEEPROM::guardarTarjetaConfigEEPROM();
+    lora.setFrequency(canales[canalAlto]);  // Cambia el canal en LoRa
+    respuesta = "PWR:20, Canal:8";
+    imprimirSerial("Potencia LoRa: 20dBm, canal cambiado a 8 (" + String(canales[canalAlto]) + "MHz)", 'g');
+} else if (comandoProcesar == "BP") {
+    int nuevaPotencia = 17;
+    int canalBajo = 0;
+    lora.setOutputPower(nuevaPotencia);
+    configLora.LoRaPower = nuevaPotencia;
+    configLora.Canal = canalBajo;
+    ManejoEEPROM::guardarTarjetaConfigEEPROM();
+    lora.setFrequency(canales[canalBajo]);  // Cambia el canal en LoRa
+    respuesta = "PWR:17, Canal:0";
+    imprimirSerial("Potencia LoRa: 17dBm, canal cambiado a 0 (" + String(canales[canalBajo]) + "MHz)", 'c');
+}else if(comandoProcesar.startsWith("RGB>")){
                 String color = comandoProcesar.substring(4); // Extrae el color después de '>'
                 manejarComandoRGB(color, respuesta);
             } else if (comandoProcesar.startsWith("SCR")) {

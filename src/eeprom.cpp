@@ -6,6 +6,10 @@ Preferences eeprom;
 const int EEPROM_SIZE = 512;
 const int DIRECCION_INICIO_CONFIG = 0;
 Network redes[3];
+#define LORA_POWER_DEFAULT 17
+#define LORA_POWER_MIN 2
+#define LORA_POWER_MAX 22
+const char* LORA_POWER_KEY = "LoraPower";
 
 void ManejoEEPROM::leerTarjetaEEPROM() {
   eeprom.begin("EEPROM_PPAL", false);
@@ -22,6 +26,13 @@ void ManejoEEPROM::leerTarjetaEEPROM() {
   strcpy(configLora.PinesGPIO, GPIOS.c_str());
   String FLANCOS = eeprom.getString("FlancosGPIO");
   strcpy(configLora.FlancosGPIO, FLANCOS.c_str());
+
+  // --- NUEVO: Leer potencia desde EEPROM (si existe, si no, default) ---
+  configLora.LoRaPower = eeprom.getInt(LORA_POWER_KEY, LORA_POWER_DEFAULT);
+  if (configLora.LoRaPower < LORA_POWER_MIN || configLora.LoRaPower > LORA_POWER_MAX) {
+    configLora.LoRaPower = LORA_POWER_DEFAULT; // Sanear si hay valores corruptos
+  }
+
   eeprom.end();
 }
 
@@ -37,6 +48,7 @@ void ManejoEEPROM::guardarTarjetaConfigEEPROM() {
   eeprom.putBool("DEBUG", configLora.DEBUG);
   eeprom.putString("PinesGPIO", configLora.PinesGPIO);
   eeprom.putString("FlancosGPIO", configLora.FlancosGPIO);
+  eeprom.putInt(LORA_POWER_KEY, configLora.LoRaPower);
   eeprom.end();
 
   imprimirSerial("Configuracion guardada: ");
@@ -46,6 +58,7 @@ void ManejoEEPROM::guardarTarjetaConfigEEPROM() {
   imprimirSerial("UART: " + String(configLora.UART));
   imprimirSerial("DEBUG: " + String(configLora.DEBUG));
   imprimirSerial("I2C: " + String(configLora.I2C));
+  imprimirSerial("LoRa Power: " + String(configLora.LoRaPower) + " dBm");
 
   for (int i = 0; i < 6; ++i) {
     if (configLora.PinesGPIO[i] == 1) {
@@ -78,6 +91,7 @@ void ManejoEEPROM::tarjetaNueva() {
     configLora.UART = true;
     configLora.I2C = false;
     configLora.DEBUG = true;
+    configLora.LoRaPower = LORA_POWER_DEFAULT;
     //strcpy(configLora.PinesGPIO, "IIIIII");
     //strcpy(configLora.FlancosGPIO, "NNNNNN");
 
@@ -89,6 +103,15 @@ void ManejoEEPROM::tarjetaNueva() {
     imprimirSerial("\n\t\t\t<<< Tarjeta lista para utilizarse >>>", 'y');
   }
 }
+
+bool ManejoEEPROM::cambiarPotenciaLora(int nuevaPotencia) {
+  if (nuevaPotencia < LORA_POWER_MIN || nuevaPotencia > LORA_POWER_MAX)
+      return false;
+  configLora.LoRaPower = nuevaPotencia;
+  ManejoEEPROM::guardarTarjetaConfigEEPROM();
+  return true;
+}
+
 //Guarda una red WiFi (ssid y password) en un slot disponible (hay máximo 3). Si todos los slots están ocupados, reemplaza el primero.
 bool ManejoEEPROM::guardarWiFiCredenciales(const char* ssid, const char* password) {
     // Buscar un slot vacío o reemplazar el más antiguo

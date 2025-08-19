@@ -14,6 +14,7 @@ struct LoRaConfig {
   bool DEBUG;
   char PinesGPIO[6];
   char FlancosGPIO[6];
+   int LoRaPower;
 };
 
 extern LoRaConfig configLora;
@@ -40,6 +41,8 @@ extern LoRaConfig configLora;
       static void guardarTarjetaConfigEEPROM();
       static void tarjetaNueva();
 
+    // --- NUEVO: Cambiar y guardar potencia LoRa ---
+    static bool cambiarPotenciaLora(int nuevaPotencia);
       void guardarCondicionalJSON(const String& formula);
           //Funciones para credenciales de wifi
     static bool guardarWiFiCredenciales(const char* ssid, const char* password);

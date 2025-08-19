@@ -50,7 +50,7 @@ void mostrarEstadoLoRa(const String& idNodo, const String& canal, const String& 
   if (displayActivo) {
     Heltec.display->clear();
     Heltec.display->drawString(0, 0, "ID: " + idNodo + "  Canal: " + canal);
-    Heltec.display->drawString(0, 15, "Ver: " + version);
+    Heltec.display->drawString(0, 15, "Ver: " + version + "  PWR: " + String(configLora.LoRaPower) + "dBm");
     if (configLora.UART) {
       Heltec.display->drawString(0, 30, "Vecinal: SV12345670 P:01");
     }
@@ -72,7 +72,7 @@ void mostrarMensajeRecibido(const String& origen, const String& mensaje) {
     Serial.println("[DISPLAY] MSG Recibido!");
     Serial.println("[DISPLAY] De: " + origen);
     Serial.println("[DISPLAY] Msg: " + mensaje);
-    vTaskDelay(10000 / portTICK_PERIOD_MS); 
+    vTaskDelay(1000 / portTICK_PERIOD_MS); 
     mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), VERSION_FIRMWARE);
   }
 }

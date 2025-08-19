@@ -5,7 +5,7 @@
 extern LoRaConfig configLora;
 Preferences preferences;
 
-// Frecuencias en el borde inferior de la banda ISM 433 MHz (433.05 MHz a 433.25 MHz)
+// Frecuencias de los 9 canales equidistantes de 433.00 MHz a 435.00 MHz
 float canales[9] = {
-  433.05, 433.07, 433.09, 433.11, 433.13, 433.15, 433.17, 433.19, 433.21
+  433.00, 433.25, 433.50, 433.75, 434.00, 434.25, 434.50, 434.75, 435.00
 };
