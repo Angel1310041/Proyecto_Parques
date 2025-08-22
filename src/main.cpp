@@ -9,7 +9,8 @@
 #include "hardware.h"
 #include "interfaz.h"
 #include "freertos/queue.h"
-
+/*ruta para leer el backtrace:  C:\Users\angel\.platformio\packages\toolchain-xtensa-esp32\bin\xtensa-esp32-elf-addr2line.exe -pfiaC -e .pio/build/heltec_wifi_lora_32_V3/firmware.elf
+*/
 SX1262 lora = new Module(LORA_CS, LORA_DIO1, LORA_RST, LORA_BUSY);
 String Version = "4.3.2.1";
 volatile bool receivedFlag = false;
@@ -104,7 +105,7 @@ void tareaLoraTransmit(void *pvParameters) {
                 imprimirSerial("Error al enviar: " + String(resultado), 'r');
                 mostrarError("Error al enviar: " + String(resultado));
             }
-            vTaskDelay(10 / portTICK_PERIOD_MS);
+            vTaskDelay(400 / portTICK_PERIOD_MS);
         }
     }
 }
@@ -262,7 +263,7 @@ void recibirComandosLoRa(void *pvParameters) {
             mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), Version);
         }
         esp_task_wdt_reset();
-        vTaskDelay(100 / portTICK_PERIOD_MS);
+        vTaskDelay(250 / portTICK_PERIOD_MS);
     }
     vTaskDelete(NULL);
 }

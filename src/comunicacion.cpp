@@ -48,41 +48,6 @@ const uint64_t reflector_codes[] = {
     0xff8877, 0xff08f7, 0xff48b7, 0xffc837
 };
 const int NUM_REFLECTOR_FUNCTIONS = sizeof(reflector_codes) / sizeof(reflector_codes[0]);
-
-// -------------- Soporte a comando de lista LoRa --------------
-static std::set<String> idsContestaronLista; // IDs únicos que respondieron
-static unsigned long tiempoInicioLista = 0;
-static bool esperandoLista = false;
-static String valorAleatorioLista = "";
-
-void ManejoComunicacion::iniciarPaseLista() {
-    idsContestaronLista.clear();
-    valorAleatorioLista = String(random(10, 99));
-    String comandoLista = "000@L@LISTA@" + valorAleatorioLista;
-    esperandoLista = true;
-    tiempoInicioLista = millis();
-    imprimirSerial("[PASE LISTA] Enviando comando LISTA (LoRa broadcast)", 'b');
-    ManejoComunicacion::envioMsjLoRa(comandoLista, "000");
-}
-
-void ManejoComunicacion::gestionarPaseLista() {
-    // Llamar periódicamente (por ejemplo en el loop principal)
-    if (esperandoLista && millis() - tiempoInicioLista > 1500) { // 1.5 segundos de espera
-        imprimirSerial("\n===== RESULTADO PASE DE LISTA =====", 'm');
-        if (idsContestaronLista.empty()) {
-            imprimirSerial("No se recibieron respuestas de LoRa en la red.", 'r');
-        } else {
-            for (const auto& id : idsContestaronLista) {
-                imprimirSerial("RESP: Nodo presente: " + id, 'g');
-            }
-        }
-        imprimirSerial("===========================\n", 'm');
-        esperandoLista = false;
-        idsContestaronLista.clear();
-    }
-}
-// ------------------------------------------------------------
-
 void habilitarPantalla() {
     configLora.Pantalla = true;
     configurarDisplay(true);
@@ -357,23 +322,18 @@ int ManejoComunicacion::scannerI2C() {
     }
     return nDevices;
 }
-
 String ManejoComunicacion::leerSerial() {
     String comandoVecinal = "";
     if (Serial.available()) {
         comandoVecinal = Serial.readStringUntil('\n');
         if (comandoVecinal != "") {
-            // Soporta disparar el pase de lista desde Serial con el comando especial "PASELISTA"
-            if (comandoVecinal.equalsIgnoreCase("PASELISTA")) {
-                ManejoComunicacion::iniciarPaseLista();
-                imprimirSerial("Comando PASELISTA recibido por serial. Comienza el pase.", 'b');
-            }
             imprimirSerial("Comando recibido en Serial: " + comandoVecinal, 'y');
             return comandoVecinal;
         }
     }
     return "";
 }
+
 
 void ManejoComunicacion::gestionarTimersSalidas() {
     if (io1TimerActive && io1TimerSeconds > 0) {
@@ -405,7 +365,7 @@ void ManejoComunicacion::envioMsjLoRa(String comandoLoRa, const String& destino)
     int resultado = lora.transmit(paquete);
     esp_task_wdt_reset(); // <-- Después de transmitir
     lora.startReceive();
-    vTaskDelay(10 / portTICK_PERIOD_MS); // <-- Añade esto
+    vTaskDelay(1000 / portTICK_PERIOD_MS); // <-- Añade esto
 }
 
 void ManejoComunicacion::enviarRespuestaRemota(const String& idOrigen, char red, const String& mensaje, const String& valorAleatorio) {
@@ -452,10 +412,17 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
         return;
     }
 
-    String comandoDestinoID = idDestino; 
+String comandoDestinoID = idDestino; 
     char red = comandoRecibido.charAt(primerSep + 1);
     String comandoProcesar = comandoRecibido.substring(segundoSep + 1, tercerSep); 
     String valorAleatorio = comandoRecibido.substring(tercerSep + 1); 
+
+    // ---- BLOQUEO DE RESPUESTAS PARA EVITAR LOOPS ----
+    if (red == 'L' && comandoProcesar.startsWith("RESP:")) {
+        // Si necesitas registrar IDs para pase de lista en RESP:LISTA, ponlo aquí
+        // pero nunca generes otra respuesta a un RESP:
+        return;
+    }
 
     // ==== Bloquea procesamiento de INFOV si viene por LoRa ====
     if (red == 'L' && comandoProcesar.indexOf("INFOV") != -1) {
@@ -765,10 +732,10 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
     }
 
     // SOLO limitar truncado para LoRa ('L') a 48 caracteres
-    const size_t MAX_RESPUESTA_LORA = 58;
+    const size_t MAX_RESPUESTA_LORA = 70;
     if (red == 'L' && respuesta.length() > MAX_RESPUESTA_LORA) {
         respuesta = respuesta.substring(0, MAX_RESPUESTA_LORA);
-        imprimirSerial("Advertencia: respuesta truncada a 48 caracteres", 'y');
+        imprimirSerial("Advertencia: respuesta truncada a 70 caracteres", 'y');
     }
 
     if (red == 'L' && !respuesta.isEmpty() && !esRespuesta && idOrigen != String(configLora.IDLora)) {
