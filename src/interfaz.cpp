@@ -138,7 +138,7 @@ void endpointsMProg(void *pvParameters) {
     });
 
 
-    server.on("/TEST", HTTP_GET, []() {
+    server.on("/CMD", HTTP_GET, []() {
         if (SPIFFS.exists("/serial.html.gz")) {
             File file = SPIFFS.open("/serial.html.gz", FILE_READ);
             server.streamFile(file, "text/html");

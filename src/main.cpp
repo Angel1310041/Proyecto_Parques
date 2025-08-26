@@ -11,8 +11,13 @@
 #include "freertos/queue.h"
 /*ruta para leer el backtrace:  C:\Users\angel\.platformio\packages\toolchain-xtensa-esp32\bin\xtensa-esp32-elf-addr2line.exe -pfiaC -e .pio/build/heltec_wifi_lora_32_V3/firmware.elf
 */
+
+/*#define BUTTON_LORA_PIN   26              // Cambia según tu cableado
+#define LORA_DESTINO_ID   "LP0"           // Cambia al ID de la LoRa destino
+TaskHandle_t tareaBotonLoraTx = NULL;*/
+
 SX1262 lora = new Module(LORA_CS, LORA_DIO1, LORA_RST, LORA_BUSY);
-String Version = "4.3.2.1";
+String Version = "4.4.1.1";
 volatile bool receivedFlag = false;
 bool modoProgramacion = false;
 
@@ -115,6 +120,53 @@ void enviarComandoEstructurado(const String& destino, char red, const String& co
     encolarTransmisionLoRa(destino, red, comando, valorAleatorio);
 }
 
+/*void tareaBotonLoraTxLoop(void *pvParameters) {
+    pinMode(BUTTON_LORA_PIN, INPUT); // Pull-down externo
+
+    int buttonState = LOW;       // Estado leído en cada ciclo
+    int lastStableState = LOW;   // Estado lógico tras debounce (valor previo seguro)
+    int lastReading = LOW;       // Valor leído más reciente
+
+    unsigned long lastDebounceTime = 0;
+    const unsigned long debounceDelay = 40; // ms
+
+    while (true) {
+        int currentReading = digitalRead(BUTTON_LORA_PIN);
+
+        // Si cambió la lectura vs lectura anterior, resetea timer de debounce
+        if (currentReading != lastReading) {
+            lastDebounceTime = millis();
+        }
+        lastReading = currentReading;
+
+        // Solo actualiza el estado lógico si la señal se mantuvo igual por debounceDelay
+        if ((millis() - lastDebounceTime) > debounceDelay) {
+            if (currentReading != lastStableState) {
+                lastStableState = currentReading;
+
+                // FLANCO ASCENDENTE: LOW=>HIGH (presionado con pull-DOWN)
+                if (lastStableState == HIGH) {
+                    imprimirSerial("¡Botón físico detectado: FLANCO ASCENDENTE! Enviando vía LoRa...", 'b');
+                    String comando = String(LORA_DESTINO_ID) + "@L@OUT11005@" + String(random(10, 99));
+                    imprimirSerial("Comando que será enviado: " + comando, 'c');
+                    enviarComandoEstructurado(LORA_DESTINO_ID, 'L', "OUT11005");
+                    digitalWrite(LED_STATUS, HIGH);
+                    vTaskDelay(120 / portTICK_PERIOD_MS);
+                    digitalWrite(LED_STATUS, LOW);
+                }
+            }
+        }
+
+        // --- DEBUG: botón físico en consola cada 0.5s ---
+        static unsigned long lastPrint = 0;
+        if (millis() - lastPrint > 500) {
+            imprimirSerial("DEBUG: BUTTON_LORA_PIN=" + String(currentReading), 'c');
+            lastPrint = millis();
+        }
+        vTaskDelay(10 / portTICK_PERIOD_MS);
+    }
+    vTaskDelete(NULL);
+}*/
 
 void recibirComandoSerial(void *pvParameters) {
     imprimirSerial("Esperando comandos por Serial...", 'b');
@@ -171,11 +223,11 @@ void recibirComandosLoRa(void *pvParameters) {
     while (true) {
         if (receivedFlag) {
             receivedFlag = false;
-            int state = lora.readData(msg); 
+            int state = lora.readData(msg);
             Hardware::manejarComandoPorFuente("lora");
             if (state == RADIOLIB_ERR_NONE) {
                 imprimirSerial("Paquete LoRa recibido: " + msg, 'c');
-                
+
                 // --- FILTRO DE DUPLICADOS POR ID ---
                 int idxId = msg.indexOf("ID:");
                 int idxPipeId = msg.indexOf("|", idxId);
@@ -187,15 +239,22 @@ void recibirComandosLoRa(void *pvParameters) {
                         msgId = msg.substring(idxId + 3);
                     msgId.trim();
                 }
-                if (!msgId.isEmpty() && esMsgDuplicado(msgId)) {
+                // Si NO hay msgId, evita procesamiento/reenvío para que no haya loops de paquetes mal formados
+                if (msgId.isEmpty()) {
+                    imprimirSerial("Paquete recibido SIN ID, ignorando para evitar loops.", 'r');
+                    lora.startReceive();
+                    mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), Version);
+                    continue;
+                }
+                // FILTRO DUPLICADOS ANTES DE CUALQUIER COSA (incluyendo reenvío o procesamiento)
+                if (esMsgDuplicado(msgId)) {
                     imprimirSerial("Mensaje duplicado recibido, ignorando. ID: " + msgId, 'y');
                     lora.startReceive();
                     mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), Version);
                     continue;
                 }
-                if (!msgId.isEmpty()) {
-                    guardarMsgID(msgId);
-                }
+                // IMPORTANTE: REGISTRARLO DESDE YA SIEMPRE
+                guardarMsgID(msgId);
 
                 String destinoRecibido = "";
                 int idxDest = msg.indexOf("DEST:");
@@ -205,9 +264,29 @@ void recibirComandosLoRa(void *pvParameters) {
                     destinoRecibido.trim();
                 }
 
-                if (strcmp(destinoRecibido.c_str(), configLora.IDLora) == 0 || strcmp(destinoRecibido.c_str(), "000") == 0) {
+                // Si NO soy el destino NI es broadcast ("000") --- SOLO ENTONCES retransmito mesh
+                if (
+                    strcmp(destinoRecibido.c_str(), configLora.IDLora) != 0 &&
+                    strcmp(destinoRecibido.c_str(), "000") != 0
+                ) {
+                    imprimirSerial("No soy el destino del mensaje, reenviando a la red mesh...", 'b');
+                    int resultado = lora.transmit(msg);
+                    esp_task_wdt_reset();
+                    lora.startReceive();
+                    if (resultado == RADIOLIB_ERR_NONE) {
+                        imprimirSerial("Reenvío mesh exitoso.", 'g');
+                    } else {
+                        imprimirSerial("Error en reenvío mesh: " + String(resultado), 'r');
+                    }
+                    mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), Version);
+                    continue; // NO procesar localmente el comando
+                }
+
+                // SOLO si soy el destino o es broadcast, proceso localmente
+                if (strcmp(destinoRecibido.c_str(), configLora.IDLora) == 0 ||
+                    strcmp(destinoRecibido.c_str(), "000") == 0
+                ) {
                     imprimirSerial("Comando LoRa procesado (destino: " + destinoRecibido + ").", 'g');
-                    
                     int idxMsg = msg.indexOf("MSG:");
                     int idxPipe = msg.indexOf("|", idxMsg);
                     if (idxMsg != -1) {
@@ -227,7 +306,6 @@ void recibirComandosLoRa(void *pvParameters) {
                             String comando = comandoRecibido.substring(idx2 + 1, idx3);
                             if (comando.indexOf("RESP:") != -1) {
                                 imprimirSerial("Mensaje recibido es una respuesta (detectado RESP:), no se procesa como comando.", 'c');
-                                //mostrarMensajeRecibido("RESPUESTA", comandoRecibido);
                                 lora.startReceive();
                                 mostrarEstadoLoRa(String(configLora.IDLora), String(configLora.Canal), Version);
                                 continue; // NO PROCESAR
@@ -240,21 +318,20 @@ void recibirComandosLoRa(void *pvParameters) {
                         }
 
                         // Si no es respuesta ni duplicado, procesar normalmente
-                        String origen = ""; 
+                        String origen = "";
                         int idxOrig = msg.indexOf("ORIG:");
                         int idxPipeOrig = msg.indexOf("|", idxOrig);
                         if (idxOrig != -1 && idxPipeOrig != -1) {
                             origen = msg.substring(idxOrig + 5, idxPipeOrig);
                         }
-                        //mostrarMensajeRecibido(origen, comandoRecibido); 
-                        ManejoComunicacion::procesarComando(comandoRecibido, respuesta, origen); 
+                        ManejoComunicacion::procesarComando(comandoRecibido, respuesta, origen);
                         ultimoComandoRecibido = comandoRecibido;
                     } else {
                         imprimirSerial("Paquete LoRa recibido sin campo MSG: " + msg, 'y');
                     }
-                } else {
-                    imprimirSerial("Paquete LoRa para otro destino (" + destinoRecibido + "), ignorando.", 'y');
                 }
+                // Si es para mí o broadcast, ya habrá sido procesado arriba
+
             } else {
                 imprimirSerial("Error al recibir LoRa: " + String(state), 'r');
                 mostrarError("Error al recibir LoRa: " + String(state));
@@ -448,6 +525,20 @@ lora.setOutputPower(17);         // Potencia máxima (hasta 22dBm, ajusta según
       );
       imprimirSerial("Tarea de lectura RF iniciada", 'c');
     }
+
+/*   if (tareaBotonLoraTx == NULL) {
+        imprimirSerial("Iniciando tarea para transmisión LoRa por botón físico...", 'c');
+        xTaskCreatePinnedToCore(
+            tareaBotonLoraTxLoop,
+            "Botón LoRa TX",
+            2048,
+            NULL,
+            1,
+            &tareaBotonLoraTx,
+            0 // Core 0: puede cambiarse si ya saturas ese core
+        );
+    }*/
+    
 }
 
 void loop() {

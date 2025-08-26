@@ -87,8 +87,8 @@ void ManejoEEPROM::tarjetaNueva() {
     configLora.magic = 0xDEADBEEF;
     strcpy(configLora.IDLora, "001");
     configLora.Canal = 0;
-    configLora.Pantalla = false;
-    configLora.UART = true;
+    configLora.Pantalla = true;
+    configLora.UART = false;
     configLora.I2C = false;
     configLora.DEBUG = true;
     configLora.LoRaPower = LORA_POWER_DEFAULT;
