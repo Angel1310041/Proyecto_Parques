@@ -652,33 +652,48 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
                     ManejoComunicacion::initUART();
                     respuesta = "UART activada";
                 }
-            } else if (comandoProcesar.startsWith("FORMAT")) {
-                respuesta = "Reiniciando la tarjeta LoRa...";
-                delay(1000);
-                ManejoEEPROM::borrarTarjetaConfigEEPROM(); 
-                esp_restart();
-            } else if (comandoProcesar.startsWith("RESET")) {
-                respuesta = "Reiniciando el sistema...";
-                delay(1000);
-                esp_restart();
-            } else if (comandoProcesar.startsWith("MPROG")) {
-                if (!modoProgramacion) { 
-                    Interfaz::entrarModoProgramacion(); 
-                }
-                respuesta = "Entrando a modo programación";
-            } else if (comandoProcesar == "TEST") {
-                Heltec.display->clear();
-                Heltec.display->drawString(0, 0, "TEST: Esta es una prueba de LoRa");
-                Heltec.display->display();
-                unsigned long startTime = millis();
-                while (millis() - startTime < 10000) {
-                    digitalWrite(LED_STATUS, HIGH); delay(100);
-                    digitalWrite(LED_STATUS, LOW); delay(100);
-                }
-                respuesta = "TEST completado";
-            } else {
-                respuesta = "ERR: Comando LoRa desconocido";
-            }
+            }if (comandoProcesar.startsWith("FORMAT")) {
+    // --- Antes de reiniciar, responde a la vecinal remota
+    /*if (red == 'L' && configLora.UART && idDestino == configLora.IDLora && !idOrigen.isEmpty()) {
+        enviarComandoEstructurado(idOrigen, 'V', "TBL");
+        imprimirSerial("Redirigiendo respuesta TBL pre-FORMAT a la vecinal de [" + idOrigen + "] vía LoRa", 'g');
+    }*/
+    respuesta = "Reiniciando la tarjeta LoRa...";
+    delay(1000);
+    ManejoEEPROM::borrarTarjetaConfigEEPROM(); 
+    esp_restart();
+} else if (comandoProcesar.startsWith("RESET")) {
+    /*if (red == 'L' && configLora.UART && idDestino == configLora.IDLora && !idOrigen.isEmpty()) {
+        enviarComandoEstructurado(idOrigen, 'V', "TBL");
+        imprimirSerial("Redirigiendo respuesta TBL pre-RESET a la vecinal de [" + idOrigen + "] vía LoRa", 'g');
+    }*/
+    respuesta = "Reiniciando el sistema...";
+    delay(1000);
+    esp_restart();
+} else if (comandoProcesar.startsWith("MPROG")) {
+    if (!modoProgramacion) { 
+        Interfaz::entrarModoProgramacion(); 
+    }
+    /*if (red == 'L' && configLora.UART && idDestino == configLora.IDLora && !idOrigen.isEmpty()) {
+        enviarComandoEstructurado(idOrigen, 'V', "TBL");
+        imprimirSerial("Redirigiendo respuesta TBL tras MPROG a la vecinal de [" + idOrigen + "] vía LoRa", 'g');
+    }*/
+    respuesta = "Entrando a modo programación";
+} else if (comandoProcesar == "TEST") {
+    Heltec.display->clear();
+    Heltec.display->drawString(0, 0, "TEST: Esta es una prueba de LoRa");
+    Heltec.display->display();
+    unsigned long startTime = millis();
+    while (millis() - startTime < 10000) {
+        digitalWrite(LED_STATUS, HIGH); delay(100);
+        digitalWrite(LED_STATUS, LOW); delay(100);
+    }
+    /*if (red == 'L' && configLora.UART && idDestino == configLora.IDLora && !idOrigen.isEmpty()) {
+        enviarComandoEstructurado(idOrigen, 'V', "TBL");
+        imprimirSerial("Redirigiendo respuesta TBL tras TEST a la vecinal de [" + idOrigen + "] vía LoRa", 'g');
+    }*/
+    respuesta = "TEST completado";
+}
         } else if (red == 'V') {
             String comandoVecinal = comandoProcesar + ">" + valorAleatorio;
             ManejoComunicacion::escribirVecinal(comandoVecinal); 
@@ -709,4 +724,11 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
     ) {
         ManejoComunicacion::enviarRespuestaRemota(idOrigen, red, respuesta, valorAleatorio);
     }
+
+    /*if ((red == 'L'||red == 'V') && configLora.UART && idDestino == configLora.IDLora && !idOrigen.isEmpty()) {
+        String valorAleatorio = String(random(10, 99));
+        String respuestaVecinal = idOrigen + "@V@TBL@" + valorAleatorio;
+        enviarComandoEstructurado(idOrigen, 'V', "TBL");
+        imprimirSerial("Redirigiendo respuesta TBL a la vecinal de [" + idOrigen + "] vía LoRa", 'g');
+    }*/
 }

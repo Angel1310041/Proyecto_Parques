@@ -13,11 +13,11 @@
 */
 
 /*#define BUTTON_LORA_PIN   26              // Cambia según tu cableado
-#define LORA_DESTINO_ID   "LP0"           // Cambia al ID de la LoRa destino
+#define LORA_DESTINO_ID   "CMO"           // Cambia al ID de la LoRa destino
 TaskHandle_t tareaBotonLoraTx = NULL;*/
 
 SX1262 lora = new Module(LORA_CS, LORA_DIO1, LORA_RST, LORA_BUSY);
-String Version = "4.4.1.1";
+String Version = "4.4.1.2";
 volatile bool receivedFlag = false;
 bool modoProgramacion = false;
 
@@ -147,9 +147,9 @@ void enviarComandoEstructurado(const String& destino, char red, const String& co
                 // FLANCO ASCENDENTE: LOW=>HIGH (presionado con pull-DOWN)
                 if (lastStableState == HIGH) {
                     imprimirSerial("¡Botón físico detectado: FLANCO ASCENDENTE! Enviando vía LoRa...", 'b');
-                    String comando = String(LORA_DESTINO_ID) + "@L@OUT11005@" + String(random(10, 99));
+                    String comando = String(LORA_DESTINO_ID) + "@L@OUT01015@" + String(random(10, 99));
                     imprimirSerial("Comando que será enviado: " + comando, 'c');
-                    enviarComandoEstructurado(LORA_DESTINO_ID, 'L', "OUT11005");
+                    enviarComandoEstructurado(LORA_DESTINO_ID, 'L', "OUT01015");
                     digitalWrite(LED_STATUS, HIGH);
                     vTaskDelay(120 / portTICK_PERIOD_MS);
                     digitalWrite(LED_STATUS, LOW);
@@ -437,7 +437,7 @@ lora.setOutputPower(17);         // Potencia máxima (hasta 22dBm, ajusta según
     lora.setBandwidth(125.0);         // 62.5kHz BW (mejor sensibilidad que 125kHz)
     lora.setCodingRate(8);           // CR 4/6 (valor 6 en RadioLib)
     lora.setSyncWord(0x12);          // Sync Word público
-    lora.setPreambleLength(16);      // Preambulo largo para robustez
+    lora.setPreambleLength(16);      // Preambulo largo para robustez  "Cambiar a 64"
     lora.setRxBoostedGainMode(true); // Habilita ganancia RX mejorada
     lora.setCRC(true);               // Habilita CRC en RadioLib
 
@@ -526,7 +526,7 @@ lora.setOutputPower(17);         // Potencia máxima (hasta 22dBm, ajusta según
       imprimirSerial("Tarea de lectura RF iniciada", 'c');
     }
 
-/*   if (tareaBotonLoraTx == NULL) {
+   /*if (tareaBotonLoraTx == NULL) {
         imprimirSerial("Iniciando tarea para transmisión LoRa por botón físico...", 'c');
         xTaskCreatePinnedToCore(
             tareaBotonLoraTxLoop,
