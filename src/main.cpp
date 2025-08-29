@@ -17,7 +17,7 @@
 TaskHandle_t tareaBotonLoraTx = NULL;*/
 
 SX1262 lora = new Module(LORA_CS, LORA_DIO1, LORA_RST, LORA_BUSY);
-String Version = "4.4.1.2";
+String Version = "4.4.2.1";
 volatile bool receivedFlag = false;
 bool modoProgramacion = false;
 

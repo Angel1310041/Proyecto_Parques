@@ -725,10 +725,18 @@ void ManejoComunicacion::procesarComando(const String &comandoRecibido, String &
         ManejoComunicacion::enviarRespuestaRemota(idOrigen, red, respuesta, valorAleatorio);
     }
 
-    /*if ((red == 'L'||red == 'V') && configLora.UART && idDestino == configLora.IDLora && !idOrigen.isEmpty()) {
-        String valorAleatorio = String(random(10, 99));
-        String respuestaVecinal = idOrigen + "@V@TBL@" + valorAleatorio;
-        enviarComandoEstructurado(idOrigen, 'V', "TBL");
-        imprimirSerial("Redirigiendo respuesta TBL a la vecinal de [" + idOrigen + "] vía LoRa", 'g');
-    }*/
+    if ((red == 'L' || red == 'V') &&
+        configLora.UART &&
+        idDestino == configLora.IDLora &&
+        !idOrigen.isEmpty())
+    {
+        if (!comandoProcesar.equals("TBL")) {
+            String valorAleatorio = String(random(10, 99));
+            String respuestaVecinal = idOrigen + "@V@TBL@" + valorAleatorio;
+            enviarComandoEstructurado(idOrigen, 'V', "TBL");
+            imprimirSerial("Redirigiendo respuesta TBL a la vecinal de [" + idOrigen + "] vía LoRa", 'g');
+        } else {
+            imprimirSerial("Evito ciclo: No reenvío comando TBL a la vecinal", 'y');
+        }
+    }
 }
